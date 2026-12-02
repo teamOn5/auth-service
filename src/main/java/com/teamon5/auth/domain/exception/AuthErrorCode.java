@@ -15,7 +15,10 @@ public enum AuthErrorCode implements ErrorCode {
     ACCOUNT_NOT_ACTIVE(HttpStatus.FORBIDDEN, "AUTH4030", "로그인할 수 없는 계정 상태입니다."),
     OTP_NOT_FOUND(HttpStatus.NOT_FOUND, "AUTH4040", "인증 요청을 찾을 수 없습니다."),
     ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "AUTH4041", "계정을 찾을 수 없습니다."),
+    DUPLICATE_LOGIN_ID(HttpStatus.CONFLICT, "AUTH4090", "이미 가입된 아이디입니다."),
+    NICKNAME_REJECTED(HttpStatus.CONFLICT, "AUTH4091", "이미 사용 중인 닉네임입니다."),
     ACCOUNT_SERVICE_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "AUTH5020", "계정 서비스를 확인할 수 없습니다."),
+    PROFILE_SERVICE_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "AUTH5023", "프로필 서비스를 확인할 수 없습니다."),
     MAIL_SEND_FAILED(HttpStatus.BAD_GATEWAY, "AUTH5021", "인증 메일을 보내지 못했습니다."),
     AUTH_PUBLISH_FAILED(HttpStatus.BAD_GATEWAY, "AUTH5022", "인증 처리를 마치지 못했습니다. 다시 시도해 주세요.");
 

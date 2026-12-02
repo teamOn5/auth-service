@@ -1,13 +1,14 @@
 server:
-  port: ${SERVER_PORT:8080}
+  # 외부 입구는 게이트웨이 8080이다. 이 프로세스는 빈 포트를 받아 Eureka에 등록한다.
+  port: ${SERVER_PORT:0}
   forward-headers-strategy: framework
 
 spring:
   application:
     name: user-auth-service
   datasource:
-    url: ${SPRING_DATASOURCE_URL}
-    username: ${SPRING_DATASOURCE_USERNAME}
+    url: jdbc:mysql://localhost:3306/auth_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    username: user
     password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
@@ -46,6 +47,10 @@ auth:
     otp-ttl: 3m
   account-service:
     base-url: ${ACCOUNT_SERVICE_BASE_URL:}
+  profile-service:
+    base-url: ${PROFILE_SERVICE_BASE_URL:}
+  buyer-account:
+    url: ${BUYER_ACCOUNT_DATASOURCE_URL:jdbc:mysql://localhost:3306/cmd_identity?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul&characterEncoding=UTF-8}
 
 eureka:
   client:
@@ -54,6 +59,7 @@ eureka:
     register-with-eureka: true
     fetch-registry: true
   instance:
+    instance-id: ${spring.application.name}:${random.int[10000,99999]}
     prefer-ip-address: true
 
 management:

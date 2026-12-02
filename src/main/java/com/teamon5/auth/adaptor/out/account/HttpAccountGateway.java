@@ -2,6 +2,8 @@ package com.teamon5.auth.adaptor.out.account;
 
 import com.msa.common.core.error.BusinessException;
 import com.teamon5.auth.application.port.out.AccountCredentialPort;
+import com.teamon5.auth.application.port.out.AccountRegistrationPort;
+import com.teamon5.auth.application.port.out.AccountRegistrationPort.BuyerRegistration;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountSnapshot;
@@ -9,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -16,7 +19,8 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 @Component
-public class HttpAccountGateway implements AccountCredentialPort, AccountStatusPort {
+@ConditionalOnExpression("'${auth.account-service.base-url:}'.length() > 0")
+public class HttpAccountGateway implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort {
 
     private final RestClient restClient;
     private final boolean configured;
@@ -82,6 +86,50 @@ public class HttpAccountGateway implements AccountCredentialPort, AccountStatusP
             );
         } catch (RestClientException exception) {
             throw new BusinessException(AuthErrorCode.ACCOUNT_SERVICE_UNAVAILABLE, "account status unreachable");
+        }
+    }
+
+    @Override
+    public AccountSnapshot register(BuyerRegistration registration) {
+        ensureConfigured();
+        try {
+            AccountStatusBody body = restClient.post()
+                    .uri("/internal/accounts")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of(
+                            "loginId", registration.loginId(),
+                            "password", registration.rawPassword(),
+                            "email", registration.email()
+                    ))
+                    .retrieve()
+                    .body(AccountStatusBody.class);
+            return snapshot(body).orElseThrow(() -> new BusinessException(
+                    AuthErrorCode.ACCOUNT_SERVICE_UNAVAILABLE,
+                    "account register body empty"
+            ));
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().value() == 409) {
+                throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID, "account register 409");
+            }
+            throw new BusinessException(
+                    AuthErrorCode.ACCOUNT_SERVICE_UNAVAILABLE,
+                    "account register status " + exception.getStatusCode().value()
+            );
+        } catch (RestClientException exception) {
+            throw new BusinessException(AuthErrorCode.ACCOUNT_SERVICE_UNAVAILABLE, "account register unreachable");
+        }
+    }
+
+    @Override
+    public void disable(String accountUuid) {
+        ensureConfigured();
+        try {
+            restClient.post()
+                    .uri("/internal/accounts/{accountUuid}/disable", accountUuid)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientException exception) {
+            throw new BusinessException(AuthErrorCode.ACCOUNT_SERVICE_UNAVAILABLE, "account disable failed");
         }
     }
 

@@ -1,0 +1,85 @@
+package com.teamon5.auth.application.service;
+
+import com.msa.common.core.error.BusinessException;
+import com.teamon5.auth.application.port.in.LoginUseCase;
+import com.teamon5.auth.application.port.in.SignUpUseCase;
+import com.teamon5.auth.application.port.out.AccountRegistrationPort;
+import com.teamon5.auth.application.port.out.AccountRegistrationPort.BuyerRegistration;
+import com.teamon5.auth.application.port.out.ProfileProvisionPort;
+import com.teamon5.auth.application.port.out.ProfileProvisionPort.BuyerProfile;
+import com.teamon5.auth.domain.exception.AuthErrorCode;
+import com.teamon5.auth.domain.model.AccountSnapshot;
+import org.springframework.stereotype.Service;
+
+@Service
+public class SignUpService implements SignUpUseCase {
+
+    private final AccountRegistrationPort accountRegistrationPort;
+    private final ProfileProvisionPort profileProvisionPort;
+    private final LoginUseCase loginUseCase;
+
+    public SignUpService(
+            AccountRegistrationPort accountRegistrationPort,
+            ProfileProvisionPort profileProvisionPort,
+            LoginUseCase loginUseCase
+    ) {
+        this.accountRegistrationPort = accountRegistrationPort;
+        this.profileProvisionPort = profileProvisionPort;
+        this.loginUseCase = loginUseCase;
+    }
+
+    @Override
+    public Result signUp(Command command) {
+        validate(command);
+        AccountSnapshot account = accountRegistrationPort.register(
+                new BuyerRegistration(command.loginId().trim(), command.rawPassword(), command.email().trim())
+        );
+        if (!account.allowsPurchase()) {
+            throw new BusinessException(AuthErrorCode.ACCOUNT_NOT_ACTIVE, account.status());
+        }
+        try {
+            profileProvisionPort.open(new BuyerProfile(
+                    account.accountUuid(),
+                    command.nickname().trim(),
+                    command.displayName().trim(),
+                    command.contact().trim()
+            ));
+        } catch (RuntimeException exception) {
+            accountRegistrationPort.disable(account.accountUuid());
+            if (exception instanceof BusinessException businessException) {
+                throw businessException;
+            }
+            throw new BusinessException(AuthErrorCode.PROFILE_SERVICE_UNAVAILABLE, "profile open failed");
+        }
+        LoginUseCase.Result login = loginUseCase.login(
+                new LoginUseCase.Command(command.loginId().trim(), command.rawPassword())
+        );
+        return new Result(
+                login.accountUuid(),
+                login.accessToken(),
+                login.refreshToken(),
+                login.accessExpiresInSeconds(),
+                login.refreshExpiresInSeconds()
+        );
+    }
+
+    private static void validate(Command command) {
+        if (command.loginId() == null || !command.loginId().trim().matches("[A-Za-z0-9._-]{4,50}")) {
+            throw new BusinessException(AuthErrorCode.INVALID_REQUEST, "login id format");
+        }
+        if (command.rawPassword() == null || command.rawPassword().length() < 8 || command.rawPassword().length() > 72) {
+            throw new BusinessException(AuthErrorCode.INVALID_REQUEST, "password length");
+        }
+        String email = command.email() == null ? "" : command.email().trim();
+        if (email.length() > 254 || email.contains(" ") || !email.contains("@")) {
+            throw new BusinessException(AuthErrorCode.INVALID_REQUEST, "email format");
+        }
+        if (isBlank(command.nickname()) || isBlank(command.displayName()) || isBlank(command.contact())) {
+            throw new BusinessException(AuthErrorCode.INVALID_REQUEST, "profile fields blank");
+        }
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+}

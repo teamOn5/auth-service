@@ -29,10 +29,15 @@ public class JwtTokenProviderAdapter implements TokenProviderPort {
     private final Clock clock;
 
     public JwtTokenProviderAdapter(JwtProperties properties, Clock clock) {
-        if (properties.secret() == null || properties.secret().getBytes(StandardCharsets.UTF_8).length < 32) {
-            throw new IllegalArgumentException("JWT secret must be at least 32 bytes.");
+        String secret = properties.secret();
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("JWT_SECRET 이 없습니다");
         }
-        this.secretKey = Keys.hmacShaKeyFor(properties.secret().getBytes(StandardCharsets.UTF_8));
+        byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (keyBytes.length < 32) {
+            throw new IllegalStateException("JWT_SECRET 은 32바이트 이상이어야 합니다");
+        }
+        this.secretKey = Keys.hmacShaKeyFor(keyBytes);
         this.properties = properties;
         this.clock = clock;
     }

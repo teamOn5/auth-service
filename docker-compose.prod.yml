@@ -8,6 +8,7 @@ services:
     environment:
       JAVA_TOOL_OPTIONS: "-Xms128m -Xmx256m -XX:+UseG1GC"
       SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8080
       SPRING_DATASOURCE_URL: jdbc:mysql://${DB_HOST}:3306/cmd_auth?useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME}
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}

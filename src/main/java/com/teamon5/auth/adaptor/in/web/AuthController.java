@@ -5,6 +5,7 @@ import com.msa.common.web.response.ApiResponses;
 import com.teamon5.auth.adaptor.in.web.dto.IssueOtpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.LoginRequest;
 import com.teamon5.auth.adaptor.in.web.dto.RefreshRequest;
+import com.teamon5.auth.adaptor.in.web.dto.SignUpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.TokenResponse;
 import com.teamon5.auth.adaptor.in.web.dto.VerifyOtpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.VerifyOtpResponse;
@@ -12,6 +13,7 @@ import com.teamon5.auth.application.port.in.IssueOtpUseCase;
 import com.teamon5.auth.application.port.in.LoginUseCase;
 import com.teamon5.auth.application.port.in.LogoutUseCase;
 import com.teamon5.auth.application.port.in.RefreshTokenUseCase;
+import com.teamon5.auth.application.port.in.SignUpUseCase;
 import com.teamon5.auth.application.port.in.VerifyOtpUseCase;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/auth")
 public class AuthController {
 
+    private final SignUpUseCase signUpUseCase;
     private final LoginUseCase loginUseCase;
     private final RefreshTokenUseCase refreshTokenUseCase;
     private final LogoutUseCase logoutUseCase;
@@ -33,17 +36,38 @@ public class AuthController {
     private final VerifyOtpUseCase verifyOtpUseCase;
 
     public AuthController(
+            SignUpUseCase signUpUseCase,
             LoginUseCase loginUseCase,
             RefreshTokenUseCase refreshTokenUseCase,
             LogoutUseCase logoutUseCase,
             IssueOtpUseCase issueOtpUseCase,
             VerifyOtpUseCase verifyOtpUseCase
     ) {
+        this.signUpUseCase = signUpUseCase;
         this.loginUseCase = loginUseCase;
         this.refreshTokenUseCase = refreshTokenUseCase;
         this.logoutUseCase = logoutUseCase;
         this.issueOtpUseCase = issueOtpUseCase;
         this.verifyOtpUseCase = verifyOtpUseCase;
+    }
+
+    @PostMapping(value = "/signup", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<TokenResponse>> signUp(@Valid @RequestBody SignUpRequest request) {
+        SignUpUseCase.Result result = signUpUseCase.signUp(new SignUpUseCase.Command(
+                request.loginId(),
+                request.password(),
+                request.email(),
+                request.nickname(),
+                request.displayName(),
+                request.contact()
+        ));
+        return ApiResponses.ok(new TokenResponse(
+                result.accountUuid(),
+                result.accessToken(),
+                result.refreshToken(),
+                result.accessExpiresInSeconds(),
+                result.refreshExpiresInSeconds()
+        ));
     }
 
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)

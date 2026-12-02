@@ -1,6 +1,7 @@
 package com.teamon5.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -21,6 +22,7 @@ import com.teamon5.auth.domain.model.SessionStatus;
 import com.teamon5.auth.support.ControllableRelay;
 import com.teamon5.auth.support.FakeAccountPorts;
 import com.teamon5.auth.support.FakeMailSender;
+import com.teamon5.auth.support.FakeProfileProvision;
 import com.teamon5.auth.support.GuardedOutboxStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +52,9 @@ class AuthIntegrationTest {
 
     @Autowired
     private FakeAccountPorts accounts;
+
+    @Autowired
+    private FakeProfileProvision profiles;
 
     @Autowired
     private FakeMailSender mail;
@@ -83,9 +88,66 @@ class AuthIntegrationTest {
         events.deleteAll();
         outboxRows.deleteAll();
         accounts.reset();
+        profiles.reset();
         mail.reset();
         relay.setFail(false);
         outbox.setThrowOnSave(false);
+    }
+
+    @Test
+    void API_문서를_연다() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openapi").exists());
+    }
+
+    @Test
+    void 가입하면_구매_가능한_계정과_프로필만_연결되고_세션이_열린다() throws Exception {
+        String body = """
+                {"loginId":"buyer01","password":"secret-12","email":"buyer@example.com","nickname":"구매자","displayName":"구매 회원","contact":"010-1111-2222"}
+                """;
+        JsonNode signup = read(mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("COMMON2000"))
+                .andExpect(jsonPath("$.data.accessToken").isNotEmpty())
+                .andReturn());
+
+        String accountUuid = signup.path("data").path("accountUuid").asText();
+        assertThat(accountUuid).isNotBlank();
+        assertThat(accounts.statusOf(accountUuid)).isEqualTo("ACTIVE");
+        assertThat(profiles.last().accountUuid()).isEqualTo(accountUuid);
+        assertThat(profiles.last().nickname()).isEqualTo("구매자");
+        assertThat(profiles.last().contact()).isEqualTo("010-1111-2222");
+        assertThat(outboxRows.findAll()).allSatisfy(row -> {
+            assertThat(row.getPayload()).doesNotContain("구매자");
+            assertThat(row.getPayload()).doesNotContain("secret-12");
+            assertThat(row.getPayload()).doesNotContain("buyer@example.com");
+        });
+        assertThat(sessions.findAll()).singleElement().extracting(row -> row.getStatus()).isEqualTo(SessionStatus.ACTIVE);
+
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(AuthErrorCode.DUPLICATE_LOGIN_ID.code()))
+                .andExpect(jsonPath("$.message").value(AuthErrorCode.DUPLICATE_LOGIN_ID.message()));
+    }
+
+    @Test
+    void 프로필_생성이_실패하면_계정을_비활성으로_되돌린다() throws Exception {
+        profiles.setFail(true);
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"loginId":"buyer02","password":"secret-12","email":"buyer2@example.com","nickname":"다른회원","displayName":"구매 회원","contact":"010-3333-4444"}
+                                """))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.message").value(AuthErrorCode.PROFILE_SERVICE_UNAVAILABLE.message()));
+        assertThat(accounts.statusByLoginId("buyer02")).isEqualTo("DISABLED");
+        assertThat(profiles.last()).isNull();
+        assertThat(sessions.findAll()).isEmpty();
     }
 
     @Test
@@ -122,7 +184,9 @@ class AuthIntegrationTest {
         assertThat(sessions.findAll()).allMatch(row -> row.getStatus() == SessionStatus.REVOKED);
 
         mockMvc.perform(post("/api/v1/auth/logout").header("Authorization", "Bearer " + nextAccess))
-                .andExpect(status().isOk());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(AuthErrorCode.TOKEN_REVOKED.code()))
+                .andExpect(jsonPath("$.message").value(AuthErrorCode.TOKEN_REVOKED.message()));
     }
 
     @Test
@@ -210,6 +274,12 @@ class AuthIntegrationTest {
         @Primary
         FakeAccountPorts fakeAccountPorts() {
             return new FakeAccountPorts();
+        }
+
+        @Bean
+        @Primary
+        FakeProfileProvision fakeProfileProvision() {
+            return new FakeProfileProvision();
         }
 
         @Bean

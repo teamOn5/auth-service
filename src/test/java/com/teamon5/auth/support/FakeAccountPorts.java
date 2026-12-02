@@ -1,15 +1,22 @@
 package com.teamon5.auth.support;
 
+import com.msa.common.core.error.BusinessException;
 import com.teamon5.auth.application.port.out.AccountCredentialPort;
+import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
+import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountSnapshot;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPort {
+public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort {
 
     public static final String ACCOUNT_ID = "11111111-1111-1111-1111-111111111111";
 
+    private final Map<String, Registered> buyers = new HashMap<>();
     private String password = "secret-1";
     private String status = "ACTIVE";
     private boolean present = true;
@@ -17,6 +24,7 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
     private int verifyCalls;
 
     public void reset() {
+        buyers.clear();
         password = "secret-1";
         status = "ACTIVE";
         present = true;
@@ -48,11 +56,63 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
         return status;
     }
 
+    public String statusByLoginId(String loginId) {
+        Registered row = buyers.get(loginId);
+        return row == null ? null : row.status;
+    }
+
+    public String statusOf(String accountUuid) {
+        if (ACCOUNT_ID.equals(accountUuid)) {
+            return status;
+        }
+        return buyers.values().stream()
+                .filter(row -> row.accountUuid.equals(accountUuid))
+                .map(row -> row.status)
+                .findFirst()
+                .orElse(null);
+    }
+
+    @Override
+    public AccountSnapshot register(BuyerRegistration registration) {
+        assertOutsideTransaction();
+        Registered existing = buyers.get(registration.loginId());
+        if ("user-1".equals(registration.loginId()) || (existing != null && "ACTIVE".equals(existing.status))) {
+            throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID, registration.loginId());
+        }
+        String accountUuid = existing == null ? UUID.randomUUID().toString() : existing.accountUuid;
+        buyers.put(registration.loginId(), new Registered(
+                accountUuid,
+                registration.rawPassword(),
+                "ACTIVE",
+                registration.email()
+        ));
+        return new AccountSnapshot(accountUuid, "ACTIVE");
+    }
+
+    @Override
+    public void disable(String accountUuid) {
+        assertOutsideTransaction();
+        if (ACCOUNT_ID.equals(accountUuid)) {
+            status = "DISABLED";
+            return;
+        }
+        buyers.replaceAll((loginId, row) -> row.accountUuid.equals(accountUuid)
+                ? new Registered(row.accountUuid, row.password, "DISABLED", row.email)
+                : row);
+    }
+
     @Override
     public Optional<AccountSnapshot> verify(String loginId, String rawPassword) {
         assertOutsideTransaction();
         verifyCalls++;
         lastPassword = rawPassword;
+        Registered registered = buyers.get(loginId);
+        if (registered != null) {
+            if (rawPassword == null || !rawPassword.equals(registered.password)) {
+                return Optional.empty();
+            }
+            return Optional.of(new AccountSnapshot(registered.accountUuid, registered.status));
+        }
         if (!present || rawPassword == null || !rawPassword.equals(password)) {
             return Optional.empty();
         }
@@ -62,6 +122,12 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
     @Override
     public Optional<AccountSnapshot> findByUuid(String accountUuid) {
         assertOutsideTransaction();
+        Optional<Registered> registered = buyers.values().stream()
+                .filter(row -> row.accountUuid.equals(accountUuid))
+                .findFirst();
+        if (registered.isPresent()) {
+            return Optional.of(new AccountSnapshot(registered.get().accountUuid, registered.get().status));
+        }
         if (!present || !ACCOUNT_ID.equals(accountUuid)) {
             return Optional.empty();
         }
@@ -72,5 +138,8 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new AssertionError("account port called inside a transaction");
         }
+    }
+
+    private record Registered(String accountUuid, String password, String status, String email) {
     }
 }
