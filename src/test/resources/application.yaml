@@ -1,0 +1,36 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:cmd_auth;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+  flyway:
+    enabled: true
+  cloud:
+    discovery:
+      enabled: false
+  mail:
+    host: ""
+    password: ""
+
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+    service-url:
+      defaultZone: http://localhost:8761/eureka
+
+auth:
+  jwt:
+    secret: test-only-jwt-secret-key-at-least-32-bytes-long-2026
+    access-ttl: 10m
+    refresh-ttl: 2d
+  verification:
+    otp-ttl: 3m
+  account-service:
+    base-url:

@@ -1,0 +1,18 @@
+package com.teamon5.auth.application.port.in;
+
+public interface LoginUseCase {
+
+    Result login(Command command);
+
+    record Command(String loginId, String rawPassword) {
+    }
+
+    record Result(
+            String accountUuid,
+            String accessToken,
+            String refreshToken,
+            long accessExpiresInSeconds,
+            long refreshExpiresInSeconds
+    ) {
+    }
+}

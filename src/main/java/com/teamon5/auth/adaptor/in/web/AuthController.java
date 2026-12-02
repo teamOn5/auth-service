@@ -1,0 +1,101 @@
+package com.teamon5.auth.adaptor.in.web;
+
+import com.msa.common.web.response.ApiResponse;
+import com.msa.common.web.response.ApiResponses;
+import com.teamon5.auth.adaptor.in.web.dto.IssueOtpRequest;
+import com.teamon5.auth.adaptor.in.web.dto.LoginRequest;
+import com.teamon5.auth.adaptor.in.web.dto.RefreshRequest;
+import com.teamon5.auth.adaptor.in.web.dto.TokenResponse;
+import com.teamon5.auth.adaptor.in.web.dto.VerifyOtpRequest;
+import com.teamon5.auth.adaptor.in.web.dto.VerifyOtpResponse;
+import com.teamon5.auth.application.port.in.IssueOtpUseCase;
+import com.teamon5.auth.application.port.in.LoginUseCase;
+import com.teamon5.auth.application.port.in.LogoutUseCase;
+import com.teamon5.auth.application.port.in.RefreshTokenUseCase;
+import com.teamon5.auth.application.port.in.VerifyOtpUseCase;
+import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/auth")
+public class AuthController {
+
+    private final LoginUseCase loginUseCase;
+    private final RefreshTokenUseCase refreshTokenUseCase;
+    private final LogoutUseCase logoutUseCase;
+    private final IssueOtpUseCase issueOtpUseCase;
+    private final VerifyOtpUseCase verifyOtpUseCase;
+
+    public AuthController(
+            LoginUseCase loginUseCase,
+            RefreshTokenUseCase refreshTokenUseCase,
+            LogoutUseCase logoutUseCase,
+            IssueOtpUseCase issueOtpUseCase,
+            VerifyOtpUseCase verifyOtpUseCase
+    ) {
+        this.loginUseCase = loginUseCase;
+        this.refreshTokenUseCase = refreshTokenUseCase;
+        this.logoutUseCase = logoutUseCase;
+        this.issueOtpUseCase = issueOtpUseCase;
+        this.verifyOtpUseCase = verifyOtpUseCase;
+    }
+
+    @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<TokenResponse>> login(@Valid @RequestBody LoginRequest request) {
+        LoginUseCase.Result result = loginUseCase.login(
+                new LoginUseCase.Command(request.loginId(), request.password())
+        );
+        return ApiResponses.ok(TokenResponse.from(result));
+    }
+
+    @PostMapping(value = "/refresh", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<TokenResponse>> refresh(@Valid @RequestBody RefreshRequest request) {
+        RefreshTokenUseCase.Result result = refreshTokenUseCase.refresh(
+                new RefreshTokenUseCase.Command(request.refreshToken())
+        );
+        return ApiResponses.ok(new TokenResponse(
+                result.accountUuid(),
+                result.accessToken(),
+                result.refreshToken(),
+                result.accessExpiresInSeconds(),
+                result.refreshExpiresInSeconds()
+        ));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(
+            @RequestHeader(value = "Authorization", required = false) String authorization
+    ) {
+        logoutUseCase.logout(new LogoutUseCase.Command(bearer(authorization)));
+        return ApiResponses.ok();
+    }
+
+    @PostMapping(value = "/otp", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<Void>> issueOtp(@Valid @RequestBody IssueOtpRequest request) {
+        issueOtpUseCase.issue(new IssueOtpUseCase.Command(
+                request.accountUuid(), request.email(), request.purpose()
+        ));
+        return ApiResponses.ok();
+    }
+
+    @PostMapping(value = "/otp/verify", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<VerifyOtpResponse>> verifyOtp(@Valid @RequestBody VerifyOtpRequest request) {
+        VerifyOtpUseCase.Result result = verifyOtpUseCase.verify(new VerifyOtpUseCase.Command(
+                request.accountUuid(), request.email(), request.purpose(), request.code()
+        ));
+        return ApiResponses.ok(new VerifyOtpResponse(result.accountUuid(), result.purpose()));
+    }
+
+    private static String bearer(String authorization) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            return "";
+        }
+        return authorization.substring("Bearer ".length()).trim();
+    }
+}

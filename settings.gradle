@@ -1,0 +1,15 @@
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'auth-service'
+
+def commonModuleDir = file('../common-module')
+if (commonModuleDir.isDirectory()) {
+    includeBuild(commonModuleDir) {
+        dependencySubstitution {
+            substitute(module('com.teamon5:common-core')).using(project(':common-core'))
+            substitute(module('com.teamon5:common-web')).using(project(':common-web'))
+        }
+    }
+}
