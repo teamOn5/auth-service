@@ -54,7 +54,9 @@ auth:
   account-service:
     base-url: ${ACCOUNT_SERVICE_BASE_URL:}
   profile-service:
+    # 비우면 Eureka의 user-profile-service로 /internal/profiles 를 호출한다. 게이트웨이 경유가 아니다.
     base-url: ${PROFILE_SERVICE_BASE_URL:}
+    service-id: ${PROFILE_SERVICE_ID:user-profile-service}
   buyer-account:
     url: ${BUYER_ACCOUNT_DATASOURCE_URL:jdbc:mysql://localhost:3306/cmd_identity?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul&characterEncoding=UTF-8}
 

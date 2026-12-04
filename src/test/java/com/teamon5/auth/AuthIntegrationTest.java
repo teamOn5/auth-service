@@ -112,9 +112,14 @@ class AuthIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("COMMON2000"))
                 .andExpect(jsonPath("$.data.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.data.refreshToken").isNotEmpty())
+                .andExpect(jsonPath("$.data.accountUuid").doesNotExist())
+                .andExpect(jsonPath("$.data.email").doesNotExist())
+                .andExpect(jsonPath("$.data.nickname").doesNotExist())
+                .andExpect(jsonPath("$.data.password").doesNotExist())
                 .andReturn());
 
-        String accountUuid = signup.path("data").path("accountUuid").asText();
+        String accountUuid = profiles.last().accountUuid();
         assertThat(accountUuid).isNotBlank();
         assertThat(accounts.statusOf(accountUuid)).isEqualTo("ACTIVE");
         assertThat(profiles.last().accountUuid()).isEqualTo(accountUuid);
