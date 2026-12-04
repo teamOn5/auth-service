@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,25 +30,27 @@ public class BuyerAccountPersistenceConfig {
     }
 
     @Bean
-    public Flyway buyerAccountFlyway(@Qualifier("buyerAccountDataSource") DataSource buyerAccountDataSource) {
-        Flyway flyway = Flyway.configure()
+    public BuyerAccountSchema buyerAccountSchema(@Qualifier("buyerAccountDataSource") DataSource buyerAccountDataSource) {
+        Flyway.configure()
                 .dataSource(buyerAccountDataSource)
                 .locations("classpath:db/identity")
                 .table("flyway_schema_history")
-                .load();
-        flyway.migrate();
-        return flyway;
+                .load()
+                .migrate();
+        return new BuyerAccountSchema();
     }
 
     @Bean
-    public JdbcTemplate buyerAccountJdbcTemplate(@Qualifier("buyerAccountDataSource") DataSource buyerAccountDataSource) {
-        return new JdbcTemplate(buyerAccountDataSource);
-    }
-
-    @Bean
+    @DependsOn("buyerAccountSchema")
     public JdbcBuyerAccountStore buyerAccountStore(
-            @Qualifier("buyerAccountJdbcTemplate") JdbcTemplate buyerAccountJdbcTemplate
+            @Qualifier("buyerAccountDataSource") DataSource buyerAccountDataSource
     ) {
-        return new JdbcBuyerAccountStore(buyerAccountJdbcTemplate);
+        return new JdbcBuyerAccountStore(new JdbcTemplate(buyerAccountDataSource));
+    }
+
+    /**
+     * cmd_identity 마이그레이션이 끝났다는 표시. Flyway 빈으로 등록하면 인증 데이터베이스 Flyway가 빠진다.
+     */
+    static final class BuyerAccountSchema {
     }
 }

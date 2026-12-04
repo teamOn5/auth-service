@@ -4,6 +4,12 @@ server:
   forward-headers-strategy: framework
 
 spring:
+  # IDE 실행은 OS 환경 변수를 넣지 않는다. JWT_SECRET 은 config/.env 에서 읽는다.
+  config:
+    import:
+      - optional:file:${CONFIG_DIR:./../config}/.env[.properties]
+      - optional:file:${CONFIG_DIR:./teamOn5/config}/.env[.properties]
+      - optional:file:${CONFIG_DIR:./config}/.env[.properties]
   application:
     name: user-auth-service
   datasource:
@@ -48,7 +54,9 @@ auth:
   account-service:
     base-url: ${ACCOUNT_SERVICE_BASE_URL:}
   profile-service:
+    # 비우면 Eureka의 user-profile-service로 /internal/profiles 를 호출한다. 게이트웨이 경유가 아니다.
     base-url: ${PROFILE_SERVICE_BASE_URL:}
+    service-id: ${PROFILE_SERVICE_ID:user-profile-service}
   buyer-account:
     url: ${BUYER_ACCOUNT_DATASOURCE_URL:jdbc:mysql://localhost:3306/cmd_identity?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul&characterEncoding=UTF-8}
 

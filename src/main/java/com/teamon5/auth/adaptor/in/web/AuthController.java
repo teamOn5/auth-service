@@ -6,6 +6,7 @@ import com.teamon5.auth.adaptor.in.web.dto.IssueOtpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.LoginRequest;
 import com.teamon5.auth.adaptor.in.web.dto.RefreshRequest;
 import com.teamon5.auth.adaptor.in.web.dto.SignUpRequest;
+import com.teamon5.auth.adaptor.in.web.dto.SignUpResponse;
 import com.teamon5.auth.adaptor.in.web.dto.TokenResponse;
 import com.teamon5.auth.adaptor.in.web.dto.VerifyOtpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.VerifyOtpResponse;
@@ -52,7 +53,7 @@ public class AuthController {
     }
 
     @PostMapping(value = "/signup", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiResponse<TokenResponse>> signUp(@Valid @RequestBody SignUpRequest request) {
+    public ResponseEntity<ApiResponse<SignUpResponse>> signUp(@Valid @RequestBody SignUpRequest request) {
         SignUpUseCase.Result result = signUpUseCase.signUp(new SignUpUseCase.Command(
                 request.loginId(),
                 request.password(),
@@ -61,13 +62,7 @@ public class AuthController {
                 request.displayName(),
                 request.contact()
         ));
-        return ApiResponses.ok(new TokenResponse(
-                result.accountUuid(),
-                result.accessToken(),
-                result.refreshToken(),
-                result.accessExpiresInSeconds(),
-                result.refreshExpiresInSeconds()
-        ));
+        return ApiResponses.ok(new SignUpResponse(result.accessToken(), result.refreshToken()));
     }
 
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
