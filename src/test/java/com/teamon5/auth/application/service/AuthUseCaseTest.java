@@ -19,6 +19,7 @@ import com.teamon5.auth.domain.model.OtpPurpose;
 import com.teamon5.auth.domain.model.SessionStatus;
 import com.teamon5.auth.domain.model.TokenStatus;
 import com.teamon5.auth.support.ControllableRelay;
+import com.teamon5.auth.support.FakeAccessTokenRevocation;
 import com.teamon5.auth.support.FakeAccountPorts;
 import com.teamon5.auth.support.FakeMailSender;
 import com.teamon5.auth.support.InMemoryAuthDatabase;
@@ -39,6 +40,8 @@ class AuthUseCaseTest {
     private final FakeAccountPorts accounts = new FakeAccountPorts();
     private final FakeMailSender mail = new FakeMailSender();
     private final ControllableRelay relay = new ControllableRelay(null);
+    private final FakeAccessTokenRevocation revocation = new FakeAccessTokenRevocation();
+    private JwtTokenProviderAdapter tokens;
     private LoginService loginService;
     private RefreshTokenService refreshTokenService;
     private LogoutService logoutService;
@@ -47,16 +50,16 @@ class AuthUseCaseTest {
 
     @BeforeEach
     void setUp() {
-        JwtTokenProviderAdapter tokens = new JwtTokenProviderAdapter(
+        tokens = new JwtTokenProviderAdapter(
                 new JwtProperties(SECRET, Duration.ofMinutes(10), Duration.ofDays(2)),
                 clock
         );
-        AuthWriteService writes = new AuthWriteService(database, database, database, database, database, tokens, clock);
+        AuthWriteService writes = new AuthWriteService(database, database, database, database, database, tokens, revocation, clock);
         AuthCompensation compensation = new AuthCompensation(database, database, database, database, database);
         OutboxPublishService publisher = new OutboxPublishService(database, relay, clock);
         loginService = new LoginService(accounts, writes, compensation, publisher, clock);
         refreshTokenService = new RefreshTokenService(writes, accounts, tokens, compensation, publisher, clock);
-        logoutService = new LogoutService(writes, publisher);
+        logoutService = new LogoutService(writes, revocation, publisher);
         issueOtpService = new IssueOtpService(
                 accounts, writes, compensation, mail, publisher, new VerificationProperties(Duration.ofMinutes(3)), clock
         );
@@ -200,6 +203,7 @@ class AuthUseCaseTest {
                 .isEqualTo(AuthErrorCode.ACCOUNT_NOT_ACTIVE);
         assertThat(database.sessions()).allMatch(session -> session.status() == SessionStatus.REVOKED);
         assertThat(database.refreshTokens()).allMatch(token -> token.status() == TokenStatus.REVOKED);
+        assertThat(revocation.revoked()).containsExactly(jti(login.accessToken()));
     }
 
     @Test
@@ -219,10 +223,15 @@ class AuthUseCaseTest {
         return new String(java.util.Base64.getUrlDecoder().decode(payload), java.nio.charset.StandardCharsets.UTF_8);
     }
 
+    private String jti(String accessToken) {
+        return tokens.parseAccess(accessToken).tokenId();
+    }
+
     @Test
     void 폐기된_리프레시를_다시_쓰면_세션을_폐기한다() {
         LoginUseCase.Result login = loginService.login(new LoginUseCase.Command("user-1", "secret-1"));
-        refreshTokenService.refresh(new RefreshTokenUseCase.Command(login.refreshToken()));
+        RefreshTokenUseCase.Result refreshed = refreshTokenService.refresh(new RefreshTokenUseCase.Command(login.refreshToken()));
+        assertThat(revocation.revoked()).isEmpty();
 
         assertThatThrownBy(() -> refreshTokenService.refresh(new RefreshTokenUseCase.Command(login.refreshToken())))
                 .isInstanceOf(BusinessException.class)
@@ -230,6 +239,8 @@ class AuthUseCaseTest {
                 .isEqualTo(AuthErrorCode.TOKEN_REVOKED);
         assertThat(database.sessions()).allMatch(session -> session.status() == SessionStatus.REVOKED);
         assertThat(database.refreshTokens()).allMatch(token -> token.status() == TokenStatus.REVOKED);
+        // 탈취로 보고 지금 쓰이는(갱신으로 받은) access 토큰을 블랙리스트에 남긴다.
+        assertThat(revocation.revoked()).containsExactly(jti(refreshed.accessToken()));
     }
 
     @Test
@@ -244,6 +255,37 @@ class AuthUseCaseTest {
         assertThat(database.refreshTokens()).allMatch(token -> token.status() == TokenStatus.REVOKED);
         assertThat(database.events()).hasSize(eventsAfterLogout);
         assertThat(database.events()).extracting(event -> event.type()).contains(AuthEventType.LOGGED_OUT);
+        // 다시 호출해도 같은 키를 다시 쓴다. Redis 기록이 빠졌던 경우를 메운다.
+        assertThat(revocation.revoked()).containsExactly(jti(login.accessToken()), jti(login.accessToken()));
+    }
+
+    @Test
+    void 로그아웃_블랙리스트_기록이_실패하면_502로_알리고_세션은_폐기된_채_둔다() {
+        LoginUseCase.Result login = loginService.login(new LoginUseCase.Command("user-1", "secret-1"));
+        revocation.setFail(true);
+
+        assertThatThrownBy(() -> logoutService.logout(new LogoutUseCase.Command(login.accessToken())))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(AuthErrorCode.TOKEN_REVOCATION_FAILED);
+        assertThat(database.sessions()).allMatch(session -> session.status() == SessionStatus.REVOKED);
+
+        revocation.setFail(false);
+        logoutService.logout(new LogoutUseCase.Command(login.accessToken()));
+        assertThat(revocation.revoked()).containsExactly(jti(login.accessToken()));
+    }
+
+    @Test
+    void 세션_폐기_경로의_블랙리스트_실패는_원래_에러를_바꾸지_않는다() {
+        LoginUseCase.Result login = loginService.login(new LoginUseCase.Command("user-1", "secret-1"));
+        accounts.setStatus("SUSPENDED");
+        revocation.setFail(true);
+
+        assertThatThrownBy(() -> refreshTokenService.refresh(new RefreshTokenUseCase.Command(login.refreshToken())))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(AuthErrorCode.ACCOUNT_NOT_ACTIVE);
+        assertThat(database.sessions()).allMatch(session -> session.status() == SessionStatus.REVOKED);
     }
 
     @Test

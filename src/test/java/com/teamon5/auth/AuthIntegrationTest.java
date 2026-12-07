@@ -21,6 +21,7 @@ import com.teamon5.auth.domain.model.Digests;
 import com.teamon5.auth.domain.model.OtpChallengeStatus;
 import com.teamon5.auth.domain.model.SessionStatus;
 import com.teamon5.auth.support.ControllableRelay;
+import com.teamon5.auth.support.FakeAccessTokenRevocation;
 import com.teamon5.auth.support.FakeAccountPorts;
 import com.teamon5.auth.support.FakeMailSender;
 import com.teamon5.auth.support.FakeProfileProvision;
@@ -61,6 +62,9 @@ class AuthIntegrationTest {
     private FakeMailSender mail;
 
     @Autowired
+    private FakeAccessTokenRevocation revocation;
+
+    @Autowired
     private ControllableRelay relay;
 
     @Autowired
@@ -90,6 +94,7 @@ class AuthIntegrationTest {
         outboxRows.deleteAll();
         accounts.reset();
         profiles.reset();
+        revocation.reset();
         mail.reset();
         relay.setFail(false);
         outbox.setThrowOnSave(false);
@@ -235,11 +240,35 @@ class AuthIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("요청이 성공했습니다."));
         assertThat(sessions.findAll()).allMatch(row -> row.getStatus() == SessionStatus.REVOKED);
+        assertThat(revocation.revoked()).containsExactly(sessions.findAll().get(0).getAccessTokenId());
 
         mockMvc.perform(post("/api/v1/auth/logout").header("Authorization", "Bearer " + nextAccess))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(AuthErrorCode.TOKEN_REVOKED.code()))
                 .andExpect(jsonPath("$.message").value(AuthErrorCode.TOKEN_REVOKED.message()));
+    }
+
+    @Test
+    void 폐기된_리프레시_재사용은_커밋_뒤_현재_access_jti를_블랙리스트에_남긴다() throws Exception {
+        JsonNode login = read(mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"loginId\":\"user-1\",\"password\":\"secret-1\"}"))
+                .andExpect(status().isOk())
+                .andReturn());
+        String refreshToken = login.path("data").path("refreshToken").asText();
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
+                .andExpect(status().isOk());
+        String currentJti = sessions.findAll().get(0).getAccessTokenId();
+
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(AuthErrorCode.TOKEN_REVOKED.code()));
+        assertThat(sessions.findAll()).allMatch(row -> row.getStatus() == SessionStatus.REVOKED);
+        assertThat(revocation.revoked()).containsExactly(currentJti);
     }
 
     @Test
@@ -338,6 +367,12 @@ class AuthIntegrationTest {
         @Primary
         FakeProfileProvision fakeProfileProvision() {
             return new FakeProfileProvision();
+        }
+
+        @Bean
+        @Primary
+        FakeAccessTokenRevocation fakeAccessTokenRevocation() {
+            return new FakeAccessTokenRevocation();
         }
 
         @Bean

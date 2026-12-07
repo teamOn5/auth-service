@@ -21,6 +21,9 @@ services:
       - SPRING_DATASOURCE_PASSWORD=root
       - BUYER_ACCOUNT_DATASOURCE_URL=jdbc:mysql://notification-mysql:3306/cmd_identity?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul&characterEncoding=UTF-8
       - JWT_SECRET=${JWT_SECRET:-livepick-local-dev-jwt-secret-key-at-least-32-bytes-long!}
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis1234}
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka:8761/eureka/
       - EUREKA_INSTANCE_IP_ADDRESS=192.168.10.141
       - EUREKA_INSTANCE_NON_SECURE_PORT=8110

@@ -20,7 +20,8 @@ public enum AuthErrorCode implements ErrorCode {
     ACCOUNT_SERVICE_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "AUTH5020", "계정 서비스를 확인할 수 없습니다."),
     PROFILE_SERVICE_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "AUTH5023", "프로필 서비스를 확인할 수 없습니다."),
     MAIL_SEND_FAILED(HttpStatus.BAD_GATEWAY, "AUTH5021", "인증 메일을 보내지 못했습니다."),
-    AUTH_PUBLISH_FAILED(HttpStatus.BAD_GATEWAY, "AUTH5022", "인증 처리를 마치지 못했습니다. 다시 시도해 주세요.");
+    AUTH_PUBLISH_FAILED(HttpStatus.BAD_GATEWAY, "AUTH5022", "인증 처리를 마치지 못했습니다. 다시 시도해 주세요."),
+    TOKEN_REVOCATION_FAILED(HttpStatus.BAD_GATEWAY, "AUTH5024", "로그아웃 처리를 마치지 못했습니다.");
 
     private final HttpStatus status;
     private final String code;

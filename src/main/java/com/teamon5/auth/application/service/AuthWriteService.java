@@ -1,6 +1,7 @@
 package com.teamon5.auth.application.service;
 
 import com.msa.common.core.error.BusinessException;
+import com.teamon5.auth.application.port.out.AccessTokenRevocationPort;
 import com.teamon5.auth.application.port.out.AuthEventStore;
 import com.teamon5.auth.application.port.out.OtpChallengeStore;
 import com.teamon5.auth.application.port.out.OutboxStore;
@@ -22,11 +23,17 @@ import com.teamon5.auth.domain.model.RefreshToken;
 import com.teamon5.auth.domain.model.SessionStatus;
 import java.time.Clock;
 import java.time.Instant;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class AuthWriteService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthWriteService.class);
 
     private final SessionStore sessionStore;
     private final RefreshTokenStore refreshTokenStore;
@@ -34,6 +41,7 @@ public class AuthWriteService {
     private final AuthEventStore authEventStore;
     private final OutboxStore outboxStore;
     private final TokenProviderPort tokenProviderPort;
+    private final AccessTokenRevocationPort accessTokenRevocationPort;
     private final Clock clock;
 
     public AuthWriteService(
@@ -43,6 +51,7 @@ public class AuthWriteService {
             AuthEventStore authEventStore,
             OutboxStore outboxStore,
             TokenProviderPort tokenProviderPort,
+            AccessTokenRevocationPort accessTokenRevocationPort,
             Clock clock
     ) {
         this.sessionStore = sessionStore;
@@ -51,6 +60,7 @@ public class AuthWriteService {
         this.authEventStore = authEventStore;
         this.outboxStore = outboxStore;
         this.tokenProviderPort = tokenProviderPort;
+        this.accessTokenRevocationPort = accessTokenRevocationPort;
         this.clock = clock;
     }
 
@@ -86,6 +96,9 @@ public class AuthWriteService {
             throw new BusinessException(AuthErrorCode.INVALID_REFRESH_TOKEN, "refresh claims mismatch");
         }
         if (current.revoked()) {
+            // 이미 쓴 refresh 가 다시 왔다. 탈취로 보고 세션과 지금 access 토큰을 함께 끊는다.
+            sessionStore.findById(current.sessionId())
+                    .ifPresent(session -> revokeAccessAfterCommit(session.accessTokenId()));
             revokeSessionInThisTransaction(current.sessionId(), current.accountUuid(), now);
             throw new BusinessException(AuthErrorCode.TOKEN_REVOKED, "refresh already revoked");
         }
@@ -96,10 +109,12 @@ public class AuthWriteService {
         AuthSession session = sessionStore.findById(current.sessionId())
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.INVALID_REFRESH_TOKEN, "session missing"));
         if (session.status() == SessionStatus.REVOKED || !session.activeAt(now)) {
+            revokeAccessAfterCommit(session.accessTokenId());
             revokeSessionInThisTransaction(session.id(), session.accountUuid(), now);
             throw new BusinessException(AuthErrorCode.TOKEN_REVOKED, "session inactive");
         }
         if (account == null || !account.accountUuid().equals(current.accountUuid()) || !account.allowsLogin()) {
+            revokeAccessAfterCommit(session.accessTokenId());
             revokeSessionInThisTransaction(session.id(), session.accountUuid(), now);
             throw new BusinessException(AuthErrorCode.ACCOUNT_NOT_ACTIVE, account == null ? "account missing" : account.status());
         }
@@ -122,7 +137,7 @@ public class AuthWriteService {
     }
 
     @Transactional(noRollbackFor = BusinessException.class)
-    public boolean logout(String accessToken) {
+    public LogoutOutcome logout(String accessToken) {
         Instant now = Instant.now(clock);
         var claims = tokenProviderPort.parseAccess(accessToken);
         AuthSession session = sessionStore.findByAccessTokenId(claims.tokenId())
@@ -131,14 +146,14 @@ public class AuthWriteService {
             throw new BusinessException(AuthErrorCode.INVALID_ACCESS_TOKEN, "access subject mismatch");
         }
         if (session.status() == SessionStatus.REVOKED) {
-            return false;
+            return new LogoutOutcome(claims.tokenId(), false);
         }
         sessionStore.revokeSession(session.id(), now);
         refreshTokenStore.revokeActiveBySessionId(session.id(), now);
         AuthEvent event = AuthEvent.loggedOut(session.accountUuid(), session.id(), now);
         authEventStore.save(event);
         outboxStore.save(OutboxMessage.from(event));
-        return true;
+        return new LogoutOutcome(claims.tokenId(), true);
     }
 
     @Transactional
@@ -179,6 +194,37 @@ public class AuthWriteService {
         AuthEvent event = AuthEvent.sessionRevoked(accountUuid, sessionId, revokedAt);
         authEventStore.save(event);
         outboxStore.save(OutboxMessage.from(event));
+    }
+
+    /**
+     * 세션 폐기가 커밋된 뒤 access 토큰을 gateway 블랙리스트에 남긴다.
+     * 이 경로는 이미 401·403 으로 끝나므로 Redis 실패는 응답을 바꾸지 않고 로그만 남긴다.
+     * 남지 못한 토큰은 access 만료(최대 accessTtl)까지 gateway 를 통과할 수 있다.
+     */
+    private void revokeAccessAfterCommit(String accessTokenId) {
+        if (accessTokenId == null) {
+            return;
+        }
+        Runnable write = () -> {
+            try {
+                accessTokenRevocationPort.revoke(accessTokenId);
+            } catch (RuntimeException exception) {
+                log.error("access token revocation write failed. jti={}", accessTokenId, exception);
+            }
+        };
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            write.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                write.run();
+            }
+        });
+    }
+
+    public record LogoutOutcome(String accessTokenId, boolean revokedNow) {
     }
 
     public record IssuedLogin(String sessionId, String accountUuid, AccountRole role, IssuedTokenPair tokens) {

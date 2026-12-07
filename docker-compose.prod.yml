@@ -20,6 +20,10 @@ services:
       EUREKA_INSTANCE_IP_ADDRESS: ${EUREKA_INSTANCE_IP_ADDRESS}
       EUREKA_INSTANCE_NON_SECURE_PORT: 8110
       JWT_SECRET: ${JWT_SECRET}
+      # 로그아웃한 access 토큰 jti 를 gateway 와 같은 Redis 에 기록한다.
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
       ACCOUNT_SERVICE_BASE_URL: ${ACCOUNT_SERVICE_BASE_URL}
     deploy:
       resources:
