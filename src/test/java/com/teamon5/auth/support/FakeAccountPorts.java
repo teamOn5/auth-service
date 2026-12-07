@@ -20,6 +20,7 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
     private final Map<String, Registered> buyers = new HashMap<>();
     private String password = "secret-1";
     private String status = "ACTIVE";
+    private AccountRole role = AccountRole.MEMBER;
     private boolean present = true;
     private String lastPassword;
     private int verifyCalls;
@@ -28,6 +29,7 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
         buyers.clear();
         password = "secret-1";
         status = "ACTIVE";
+        role = AccountRole.MEMBER;
         present = true;
         lastPassword = null;
         verifyCalls = 0;
@@ -39,6 +41,10 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public void setRole(AccountRole role) {
+        this.role = role;
     }
 
     public void setPresent(boolean present) {
@@ -123,7 +129,7 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
         if (!present || rawPassword == null || !rawPassword.equals(password)) {
             return Optional.empty();
         }
-        return Optional.of(new AccountSnapshot(ACCOUNT_ID, status));
+        return Optional.of(new AccountSnapshot(ACCOUNT_ID, status, role));
     }
 
     @Override
@@ -139,7 +145,7 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
         if (!present || !ACCOUNT_ID.equals(accountUuid)) {
             return Optional.empty();
         }
-        return Optional.of(new AccountSnapshot(ACCOUNT_ID, status));
+        return Optional.of(new AccountSnapshot(ACCOUNT_ID, status, role));
     }
 
     private static void assertOutsideTransaction() {

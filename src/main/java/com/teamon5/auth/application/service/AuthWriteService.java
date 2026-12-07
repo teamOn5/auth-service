@@ -11,6 +11,7 @@ import com.teamon5.auth.application.port.out.TokenProviderPort.IssuedTokenPair;
 import com.teamon5.auth.application.port.out.TokenProviderPort.RefreshClaims;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountRole;
+import com.teamon5.auth.domain.model.AccountSnapshot;
 import com.teamon5.auth.domain.model.AuthEvent;
 import com.teamon5.auth.domain.model.AuthSession;
 import com.teamon5.auth.domain.model.Digests;
@@ -57,7 +58,8 @@ public class AuthWriteService {
     public IssuedLogin persistLogin(String accountUuid, AccountRole role) {
         Instant now = Instant.now(clock);
         IssuedTokenPair tokens = tokenProviderPort.issue(accountUuid, role);
-        AuthSession session = AuthSession.open(accountUuid, tokens.accessTokenId(), now, tokens.accessExpiresAt());
+        // 세션은 refresh 토큰이 살아 있는 동안 유지한다. access 만료는 JWT exp 로 따로 검사한다.
+        AuthSession session = AuthSession.open(accountUuid, tokens.accessTokenId(), now, tokens.refreshExpiresAt());
         RefreshToken refreshToken = RefreshToken.issue(
                 tokens.refreshTokenId(),
                 session.id(),
@@ -75,7 +77,7 @@ public class AuthWriteService {
     }
 
     @Transactional(noRollbackFor = BusinessException.class)
-    public IssuedLogin rotate(String rawRefreshToken) {
+    public IssuedLogin rotate(String rawRefreshToken, AccountSnapshot account) {
         Instant now = Instant.now(clock);
         RefreshToken current = refreshTokenStore.findByTokenHash(Digests.sha256(rawRefreshToken))
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.INVALID_REFRESH_TOKEN, "refresh hash not found"));
@@ -97,8 +99,13 @@ public class AuthWriteService {
             revokeSessionInThisTransaction(session.id(), session.accountUuid(), now);
             throw new BusinessException(AuthErrorCode.TOKEN_REVOKED, "session inactive");
         }
-        IssuedTokenPair tokens = tokenProviderPort.issue(current.accountUuid(), claims.role());
-        sessionStore.updateAccessToken(session.id(), tokens.accessTokenId(), tokens.accessExpiresAt());
+        if (account == null || !account.accountUuid().equals(current.accountUuid()) || !account.allowsLogin()) {
+            revokeSessionInThisTransaction(session.id(), session.accountUuid(), now);
+            throw new BusinessException(AuthErrorCode.ACCOUNT_NOT_ACTIVE, account == null ? "account missing" : account.status());
+        }
+        // role 은 refresh claim 이 아니라 지금 계정 저장소 값을 쓴다. 역할 변경이 다음 갱신에 반영된다.
+        IssuedTokenPair tokens = tokenProviderPort.issue(current.accountUuid(), account.role());
+        sessionStore.updateAccessToken(session.id(), tokens.accessTokenId(), tokens.refreshExpiresAt());
         refreshTokenStore.revoke(current.id(), now);
         refreshTokenStore.save(RefreshToken.issue(
                 tokens.refreshTokenId(),
@@ -111,7 +118,7 @@ public class AuthWriteService {
         AuthEvent event = AuthEvent.refreshed(current.accountUuid(), session.id(), now);
         authEventStore.save(event);
         outboxStore.save(OutboxMessage.from(event));
-        return new IssuedLogin(session.id(), current.accountUuid(), claims.role(), tokens);
+        return new IssuedLogin(session.id(), current.accountUuid(), account.role(), tokens);
     }
 
     @Transactional(noRollbackFor = BusinessException.class)

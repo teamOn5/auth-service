@@ -11,6 +11,7 @@ import com.teamon5.auth.application.port.in.LogoutUseCase;
 import com.teamon5.auth.application.port.in.RefreshTokenUseCase;
 import com.teamon5.auth.application.port.in.VerifyOtpUseCase;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
+import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.AuthEventType;
 import com.teamon5.auth.domain.model.Digests;
 import com.teamon5.auth.domain.model.OtpChallengeStatus;
@@ -54,7 +55,7 @@ class AuthUseCaseTest {
         AuthCompensation compensation = new AuthCompensation(database, database, database, database, database);
         OutboxPublishService publisher = new OutboxPublishService(database, relay, clock);
         loginService = new LoginService(accounts, writes, compensation, publisher, clock);
-        refreshTokenService = new RefreshTokenService(writes, compensation, publisher, clock);
+        refreshTokenService = new RefreshTokenService(writes, accounts, tokens, compensation, publisher, clock);
         logoutService = new LogoutService(writes, publisher);
         issueOtpService = new IssueOtpService(
                 accounts, writes, compensation, mail, publisher, new VerificationProperties(Duration.ofMinutes(3)), clock
@@ -140,6 +141,82 @@ class AuthUseCaseTest {
                 .singleElement()
                 .extracting(token -> token.status())
                 .isEqualTo(TokenStatus.ACTIVE);
+    }
+
+    @Test
+    void access_토큰이_만료된_뒤에도_리프레시로_갱신된다() {
+        LoginUseCase.Result login = loginService.login(new LoginUseCase.Command("user-1", "secret-1"));
+        clock.plus(Duration.ofMinutes(11));
+
+        RefreshTokenUseCase.Result refreshed = refreshTokenService.refresh(
+                new RefreshTokenUseCase.Command(login.refreshToken())
+        );
+        clock.plus(Duration.ofHours(30));
+        RefreshTokenUseCase.Result again = refreshTokenService.refresh(
+                new RefreshTokenUseCase.Command(refreshed.refreshToken())
+        );
+
+        assertThat(again.accessToken()).isNotBlank();
+        assertThat(database.sessions()).singleElement()
+                .extracting(session -> session.status())
+                .isEqualTo(SessionStatus.ACTIVE);
+    }
+
+    @Test
+    void 리프레시_토큰이_만료되면_갱신하지_않는다() {
+        LoginUseCase.Result login = loginService.login(new LoginUseCase.Command("user-1", "secret-1"));
+        clock.plus(Duration.ofDays(2).plusMinutes(1));
+
+        assertThatThrownBy(() -> refreshTokenService.refresh(new RefreshTokenUseCase.Command(login.refreshToken())))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(AuthErrorCode.TOKEN_EXPIRED);
+    }
+
+    @Test
+    void 갱신하면_계정의_현재_역할로_토큰을_만든다() {
+        accounts.setRole(AccountRole.MANAGER);
+        LoginUseCase.Result login = loginService.login(new LoginUseCase.Command("user-1", "secret-1"));
+        assertThat(login.role()).isEqualTo(AccountRole.MANAGER);
+
+        accounts.setRole(AccountRole.MEMBER);
+        RefreshTokenUseCase.Result refreshed = refreshTokenService.refresh(
+                new RefreshTokenUseCase.Command(login.refreshToken())
+        );
+
+        assertThat(refreshed.role()).isEqualTo(AccountRole.MEMBER);
+        assertThat(jwtPayload(refreshed.accessToken())).contains("\"role\":\"MEMBER\"");
+        assertThat(jwtPayload(refreshed.refreshToken())).contains("\"role\":\"MEMBER\"");
+    }
+
+    @Test
+    void 정지된_계정은_갱신을_거절하고_세션을_폐기한다() {
+        LoginUseCase.Result login = loginService.login(new LoginUseCase.Command("user-1", "secret-1"));
+        accounts.setStatus("SUSPENDED");
+
+        assertThatThrownBy(() -> refreshTokenService.refresh(new RefreshTokenUseCase.Command(login.refreshToken())))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(AuthErrorCode.ACCOUNT_NOT_ACTIVE);
+        assertThat(database.sessions()).allMatch(session -> session.status() == SessionStatus.REVOKED);
+        assertThat(database.refreshTokens()).allMatch(token -> token.status() == TokenStatus.REVOKED);
+    }
+
+    @Test
+    void 계정이_없으면_갱신을_거절하고_세션을_폐기한다() {
+        LoginUseCase.Result login = loginService.login(new LoginUseCase.Command("user-1", "secret-1"));
+        accounts.setPresent(false);
+
+        assertThatThrownBy(() -> refreshTokenService.refresh(new RefreshTokenUseCase.Command(login.refreshToken())))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(AuthErrorCode.ACCOUNT_NOT_ACTIVE);
+        assertThat(database.sessions()).allMatch(session -> session.status() == SessionStatus.REVOKED);
+    }
+
+    private static String jwtPayload(String token) {
+        String payload = token.substring(token.indexOf('.') + 1, token.lastIndexOf('.'));
+        return new String(java.util.Base64.getUrlDecoder().decode(payload), java.nio.charset.StandardCharsets.UTF_8);
     }
 
     @Test
