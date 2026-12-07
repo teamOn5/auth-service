@@ -10,6 +10,7 @@ import com.teamon5.auth.application.port.out.TokenProviderPort;
 import com.teamon5.auth.application.port.out.TokenProviderPort.IssuedTokenPair;
 import com.teamon5.auth.application.port.out.TokenProviderPort.RefreshClaims;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
+import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.AuthEvent;
 import com.teamon5.auth.domain.model.AuthSession;
 import com.teamon5.auth.domain.model.Digests;
@@ -53,9 +54,9 @@ public class AuthWriteService {
     }
 
     @Transactional
-    public IssuedLogin persistLogin(String accountUuid) {
+    public IssuedLogin persistLogin(String accountUuid, AccountRole role) {
         Instant now = Instant.now(clock);
-        IssuedTokenPair tokens = tokenProviderPort.issue(accountUuid);
+        IssuedTokenPair tokens = tokenProviderPort.issue(accountUuid, role);
         AuthSession session = AuthSession.open(accountUuid, tokens.accessTokenId(), now, tokens.accessExpiresAt());
         RefreshToken refreshToken = RefreshToken.issue(
                 tokens.refreshTokenId(),
@@ -70,7 +71,7 @@ public class AuthWriteService {
         refreshTokenStore.save(refreshToken);
         authEventStore.save(event);
         outboxStore.save(OutboxMessage.from(event));
-        return new IssuedLogin(session.id(), accountUuid, tokens);
+        return new IssuedLogin(session.id(), accountUuid, role, tokens);
     }
 
     @Transactional(noRollbackFor = BusinessException.class)
@@ -96,7 +97,7 @@ public class AuthWriteService {
             revokeSessionInThisTransaction(session.id(), session.accountUuid(), now);
             throw new BusinessException(AuthErrorCode.TOKEN_REVOKED, "session inactive");
         }
-        IssuedTokenPair tokens = tokenProviderPort.issue(current.accountUuid());
+        IssuedTokenPair tokens = tokenProviderPort.issue(current.accountUuid(), claims.role());
         sessionStore.updateAccessToken(session.id(), tokens.accessTokenId(), tokens.accessExpiresAt());
         refreshTokenStore.revoke(current.id(), now);
         refreshTokenStore.save(RefreshToken.issue(
@@ -110,7 +111,7 @@ public class AuthWriteService {
         AuthEvent event = AuthEvent.refreshed(current.accountUuid(), session.id(), now);
         authEventStore.save(event);
         outboxStore.save(OutboxMessage.from(event));
-        return new IssuedLogin(session.id(), current.accountUuid(), tokens);
+        return new IssuedLogin(session.id(), current.accountUuid(), claims.role(), tokens);
     }
 
     @Transactional(noRollbackFor = BusinessException.class)
@@ -173,6 +174,6 @@ public class AuthWriteService {
         outboxStore.save(OutboxMessage.from(event));
     }
 
-    public record IssuedLogin(String sessionId, String accountUuid, IssuedTokenPair tokens) {
+    public record IssuedLogin(String sessionId, String accountUuid, AccountRole role, IssuedTokenPair tokens) {
     }
 }

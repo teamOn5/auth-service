@@ -5,6 +5,7 @@ import com.teamon5.auth.application.port.out.AccountCredentialPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
+import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.AccountSnapshot;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -36,32 +37,34 @@ public class JdbcBuyerAccountStore implements AccountCredentialPort, AccountStat
                 throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID, registration.loginId());
             }
             jdbcTemplate.update(
-                    "UPDATE buyer_accounts SET password_hash = ?, email = ?, status = ?, updated_at = ? WHERE account_uuid = ?",
+                    "UPDATE buyer_accounts SET password_hash = ?, email = ?, status = ?, account_role = ?, updated_at = ? WHERE account_uuid = ?",
                     passwordEncoder.encode(registration.rawPassword()),
                     registration.email(),
                     ACTIVE,
+                    registration.role().name(),
                     Timestamp.from(Instant.now()),
                     row.accountUuid()
             );
-            return new AccountSnapshot(row.accountUuid(), ACTIVE);
+            return new AccountSnapshot(row.accountUuid(), ACTIVE, registration.role());
         }
         String accountUuid = UUID.randomUUID().toString();
         Instant now = Instant.now();
         try {
             jdbcTemplate.update(
-                    "INSERT INTO buyer_accounts (account_uuid, login_id, password_hash, email, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO buyer_accounts (account_uuid, login_id, password_hash, email, status, account_role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     accountUuid,
                     registration.loginId(),
                     passwordEncoder.encode(registration.rawPassword()),
                     registration.email(),
                     ACTIVE,
+                    registration.role().name(),
                     Timestamp.from(now),
                     Timestamp.from(now)
             );
         } catch (DuplicateKeyException exception) {
             throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID, registration.loginId());
         }
-        return new AccountSnapshot(accountUuid, ACTIVE);
+        return new AccountSnapshot(accountUuid, ACTIVE, registration.role());
     }
 
     @Override
@@ -78,30 +81,35 @@ public class JdbcBuyerAccountStore implements AccountCredentialPort, AccountStat
     public Optional<AccountSnapshot> verify(String loginId, String rawPassword) {
         return findByLoginId(loginId)
                 .filter(row -> passwordEncoder.matches(rawPassword, row.passwordHash()))
-                .map(row -> new AccountSnapshot(row.accountUuid(), row.status()));
+                .map(row -> new AccountSnapshot(row.accountUuid(), row.status(), row.role()));
     }
 
     @Override
     public Optional<AccountSnapshot> findByUuid(String accountUuid) {
         return jdbcTemplate.query(
-                "SELECT account_uuid, status FROM buyer_accounts WHERE account_uuid = ?",
-                (rs, rowNum) -> new AccountSnapshot(rs.getString("account_uuid"), rs.getString("status")),
+                "SELECT account_uuid, status, account_role FROM buyer_accounts WHERE account_uuid = ?",
+                (rs, rowNum) -> new AccountSnapshot(
+                        rs.getString("account_uuid"),
+                        rs.getString("status"),
+                        AccountRole.fromStored(rs.getString("account_role"))
+                ),
                 accountUuid
         ).stream().findFirst();
     }
 
     private Optional<BuyerRow> findByLoginId(String loginId) {
         return jdbcTemplate.query(
-                "SELECT account_uuid, password_hash, status FROM buyer_accounts WHERE login_id = ?",
+                "SELECT account_uuid, password_hash, status, account_role FROM buyer_accounts WHERE login_id = ?",
                 (rs, rowNum) -> new BuyerRow(
                         rs.getString("account_uuid"),
                         rs.getString("password_hash"),
-                        rs.getString("status")
+                        rs.getString("status"),
+                        AccountRole.fromStored(rs.getString("account_role"))
                 ),
                 loginId
         ).stream().findFirst();
     }
 
-    private record BuyerRow(String accountUuid, String passwordHash, String status) {
+    private record BuyerRow(String accountUuid, String passwordHash, String status, AccountRole role) {
     }
 }

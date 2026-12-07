@@ -60,9 +60,10 @@ public class AuthController {
                 request.email(),
                 request.nickname(),
                 request.displayName(),
-                request.contact()
+                request.contact(),
+                request.role()
         ));
-        return ApiResponses.ok(new SignUpResponse(result.accessToken(), result.refreshToken()));
+        return ApiResponses.ok(new SignUpResponse(result.accessToken(), result.refreshToken(), result.role().name()));
     }
 
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -83,7 +84,8 @@ public class AuthController {
                 result.accessToken(),
                 result.refreshToken(),
                 result.accessExpiresInSeconds(),
-                result.refreshExpiresInSeconds()
+                result.refreshExpiresInSeconds(),
+                result.role().name()
         ));
     }
 

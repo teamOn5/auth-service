@@ -1,10 +1,11 @@
 package com.teamon5.auth.application.port.out;
 
+import com.teamon5.auth.domain.model.AccountRole;
 import java.time.Instant;
 
 public interface TokenProviderPort {
 
-    IssuedTokenPair issue(String accountUuid);
+    IssuedTokenPair issue(String accountUuid, AccountRole role);
 
     AccessClaims parseAccess(String token);
 
@@ -20,9 +21,9 @@ public interface TokenProviderPort {
     ) {
     }
 
-    record AccessClaims(String accountUuid, String tokenId, Instant expiresAt) {
+    record AccessClaims(String accountUuid, String tokenId, Instant expiresAt, AccountRole role) {
     }
 
-    record RefreshClaims(String accountUuid, String tokenId, Instant expiresAt) {
+    record RefreshClaims(String accountUuid, String tokenId, Instant expiresAt, AccountRole role) {
     }
 }
