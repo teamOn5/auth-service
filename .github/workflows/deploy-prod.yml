@@ -61,7 +61,8 @@ jobs:
           SPRING_MAIL_USERNAME: ${{ secrets.SPRING_MAIL_USERNAME }}
           SPRING_MAIL_PASSWORD: ${{ secrets.SPRING_MAIL_PASSWORD }}
           EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${{ secrets.EUREKA_CLIENT_SERVICEURL_DEFAULTZONE }}
-          EUREKA_INSTANCE_IP_ADDRESS: ${{ secrets.EUREKA_INSTANCE_IP_ADDRESS }}
+          # 다른 서비스와 같이 backend EC2 사설 IP 로 Eureka 에 등록한다.
+          EUREKA_INSTANCE_IP_ADDRESS: ${{ secrets.BACKEND_EC2_PRIVATE_IP }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           REDIS_HOST: ${{ secrets.SPRING_DATA_REDIS_HOST }}
           REDIS_PORT: ${{ secrets.SPRING_DATA_REDIS_PORT }}
@@ -71,6 +72,10 @@ jobs:
           set -e
           if [ -z "$EC2_HOST" ]; then
             echo "EC2_HOST secret is required." >&2
+            exit 1
+          fi
+          if [ -z "$EUREKA_INSTANCE_IP_ADDRESS" ]; then
+            echo "BACKEND_EC2_PRIVATE_IP secret is required (Eureka registration)." >&2
             exit 1
           fi
           if [ "$(printf '%s' "$JWT_SECRET" | wc -c)" -lt 32 ]; then
