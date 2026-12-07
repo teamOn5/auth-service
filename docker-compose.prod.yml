@@ -12,6 +12,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://${DB_HOST}:3306/cmd_auth?useSSL=false&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME}
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
+      # 계정 원장. ACCOUNT_SERVICE_BASE_URL 이 비어 있으면 이 DB 를 직접 쓴다. 계정은 SPRING_DATASOURCE_* 와 같다.
+      BUYER_ACCOUNT_DATASOURCE_URL: jdbc:mysql://${DB_HOST}:3306/cmd_identity?useSSL=false&allowPublicKeyRetrieval=true
       SPRING_MAIL_HOST: ${SPRING_MAIL_HOST}
       SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
       SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME}
