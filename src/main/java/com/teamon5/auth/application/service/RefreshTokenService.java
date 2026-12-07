@@ -48,7 +48,8 @@ public class RefreshTokenService implements RefreshTokenUseCase {
                 issued.tokens().accessToken(),
                 issued.tokens().refreshToken(),
                 Math.max(0, Duration.between(now, issued.tokens().accessExpiresAt()).getSeconds()),
-                Math.max(0, Duration.between(now, issued.tokens().refreshExpiresAt()).getSeconds())
+                Math.max(0, Duration.between(now, issued.tokens().refreshExpiresAt()).getSeconds()),
+                issued.role()
         );
     }
 }

@@ -45,7 +45,7 @@ public class LoginService implements LoginUseCase {
         if (!account.allowsLogin()) {
             throw new BusinessException(AuthErrorCode.ACCOUNT_NOT_ACTIVE, account.status());
         }
-        IssuedLogin issued = authWriteService.persistLogin(account.accountUuid());
+        IssuedLogin issued = authWriteService.persistLogin(account.accountUuid(), account.role());
         try {
             outboxPublisherPort.publishPending();
         } catch (RuntimeException exception) {
@@ -62,7 +62,8 @@ public class LoginService implements LoginUseCase {
                 issued.tokens().accessToken(),
                 issued.tokens().refreshToken(),
                 secondsUntil(now, issued.tokens().accessExpiresAt()),
-                secondsUntil(now, issued.tokens().refreshExpiresAt())
+                secondsUntil(now, issued.tokens().refreshExpiresAt()),
+                issued.role()
         );
     }
 

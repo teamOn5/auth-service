@@ -8,6 +8,7 @@ import com.teamon5.auth.application.port.out.AccountRegistrationPort.BuyerRegist
 import com.teamon5.auth.application.port.out.ProfileProvisionPort;
 import com.teamon5.auth.application.port.out.ProfileProvisionPort.BuyerProfile;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
+import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.AccountSnapshot;
 import org.springframework.stereotype.Service;
 
@@ -31,8 +32,9 @@ public class SignUpService implements SignUpUseCase {
     @Override
     public Result signUp(Command command) {
         validate(command);
+        AccountRole role = signUpRole(command.role());
         AccountSnapshot account = accountRegistrationPort.register(
-                new BuyerRegistration(command.loginId().trim(), command.rawPassword(), command.email().trim())
+                new BuyerRegistration(command.loginId().trim(), command.rawPassword(), command.email().trim(), role)
         );
         if (!account.allowsPurchase()) {
             throw new BusinessException(AuthErrorCode.ACCOUNT_NOT_ACTIVE, account.status());
@@ -59,8 +61,15 @@ public class SignUpService implements SignUpUseCase {
                 login.accessToken(),
                 login.refreshToken(),
                 login.accessExpiresInSeconds(),
-                login.refreshExpiresInSeconds()
+                login.refreshExpiresInSeconds(),
+                login.role()
         );
+    }
+
+    private static AccountRole signUpRole(String requested) {
+        return AccountRole.fromRequest(requested)
+                .filter(AccountRole::selfSignUpAllowed)
+                .orElseThrow(() -> new BusinessException(AuthErrorCode.INVALID_REQUEST, "role not allowed for signup"));
     }
 
     private static void validate(Command command) {

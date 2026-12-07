@@ -4,6 +4,7 @@ import com.msa.common.core.error.BusinessException;
 import com.teamon5.auth.application.port.out.TokenProviderPort;
 import com.teamon5.auth.application.service.JwtProperties;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
+import com.teamon5.auth.domain.model.AccountRole;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Component;
 public class JwtTokenProviderAdapter implements TokenProviderPort {
 
     private static final String CLAIM_TYPE = "type";
+    private static final String CLAIM_ROLE = "role";
     private static final String TYPE_ACCESS = "access";
     private static final String TYPE_REFRESH = "refresh";
 
@@ -43,34 +45,47 @@ public class JwtTokenProviderAdapter implements TokenProviderPort {
     }
 
     @Override
-    public IssuedTokenPair issue(String accountUuid) {
+    public IssuedTokenPair issue(String accountUuid, AccountRole role) {
+        AccountRole tokenRole = role == null ? AccountRole.MEMBER : role;
         Instant now = Instant.now(clock);
         String accessId = UUID.randomUUID().toString();
         String refreshId = UUID.randomUUID().toString();
         Instant accessExpiresAt = now.plus(properties.accessTtl());
         Instant refreshExpiresAt = now.plus(properties.refreshTtl());
-        String accessToken = compact(accessId, accountUuid, TYPE_ACCESS, now, accessExpiresAt);
-        String refreshToken = compact(refreshId, accountUuid, TYPE_REFRESH, now, refreshExpiresAt);
+        String accessToken = compact(accessId, accountUuid, tokenRole, TYPE_ACCESS, now, accessExpiresAt);
+        String refreshToken = compact(refreshId, accountUuid, tokenRole, TYPE_REFRESH, now, refreshExpiresAt);
         return new IssuedTokenPair(accessToken, accessId, accessExpiresAt, refreshToken, refreshId, refreshExpiresAt);
     }
 
     @Override
     public AccessClaims parseAccess(String token) {
         Claims claims = parse(token, TYPE_ACCESS, AuthErrorCode.INVALID_ACCESS_TOKEN);
-        return new AccessClaims(claims.getSubject(), claims.getId(), claims.getExpiration().toInstant());
+        return new AccessClaims(claims.getSubject(), claims.getId(), claims.getExpiration().toInstant(), role(claims));
     }
 
     @Override
     public RefreshClaims parseRefresh(String token) {
         Claims claims = parse(token, TYPE_REFRESH, AuthErrorCode.INVALID_REFRESH_TOKEN);
-        return new RefreshClaims(claims.getSubject(), claims.getId(), claims.getExpiration().toInstant());
+        return new RefreshClaims(claims.getSubject(), claims.getId(), claims.getExpiration().toInstant(), role(claims));
     }
 
-    private String compact(String tokenId, String accountUuid, String type, Instant issuedAt, Instant expiresAt) {
+    private static AccountRole role(Claims claims) {
+        return AccountRole.fromStored(claims.get(CLAIM_ROLE, String.class));
+    }
+
+    private String compact(
+            String tokenId,
+            String accountUuid,
+            AccountRole role,
+            String type,
+            Instant issuedAt,
+            Instant expiresAt
+    ) {
         return Jwts.builder()
                 .id(tokenId)
                 .subject(accountUuid)
                 .claim(CLAIM_TYPE, type)
+                .claim(CLAIM_ROLE, role.name())
                 .issuedAt(Date.from(issuedAt))
                 .expiration(Date.from(expiresAt))
                 .signWith(secretKey)

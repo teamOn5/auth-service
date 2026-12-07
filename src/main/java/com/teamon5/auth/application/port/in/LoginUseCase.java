@@ -1,5 +1,7 @@
 package com.teamon5.auth.application.port.in;
 
+import com.teamon5.auth.domain.model.AccountRole;
+
 public interface LoginUseCase {
 
     Result login(Command command);
@@ -12,7 +14,8 @@ public interface LoginUseCase {
             String accessToken,
             String refreshToken,
             long accessExpiresInSeconds,
-            long refreshExpiresInSeconds
+            long refreshExpiresInSeconds,
+            AccountRole role
     ) {
     }
 }

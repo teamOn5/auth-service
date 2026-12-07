@@ -7,7 +7,8 @@ public record TokenResponse(
         String accessToken,
         String refreshToken,
         long accessExpiresInSeconds,
-        long refreshExpiresInSeconds
+        long refreshExpiresInSeconds,
+        String role
 ) {
     public static TokenResponse from(LoginUseCase.Result result) {
         return new TokenResponse(
@@ -15,7 +16,8 @@ public record TokenResponse(
                 result.accessToken(),
                 result.refreshToken(),
                 result.accessExpiresInSeconds(),
-                result.refreshExpiresInSeconds()
+                result.refreshExpiresInSeconds(),
+                result.role().name()
         );
     }
 }

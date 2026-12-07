@@ -5,6 +5,7 @@ import com.teamon5.auth.application.port.out.AccountCredentialPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
+import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.AccountSnapshot;
 import java.util.HashMap;
 import java.util.Map;
@@ -61,6 +62,11 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
         return row == null ? null : row.status;
     }
 
+    public AccountRole roleByLoginId(String loginId) {
+        Registered row = buyers.get(loginId);
+        return row == null ? null : row.role;
+    }
+
     public String statusOf(String accountUuid) {
         if (ACCOUNT_ID.equals(accountUuid)) {
             return status;
@@ -84,9 +90,10 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
                 accountUuid,
                 registration.rawPassword(),
                 "ACTIVE",
-                registration.email()
+                registration.email(),
+                registration.role()
         ));
-        return new AccountSnapshot(accountUuid, "ACTIVE");
+        return new AccountSnapshot(accountUuid, "ACTIVE", registration.role());
     }
 
     @Override
@@ -97,7 +104,7 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
             return;
         }
         buyers.replaceAll((loginId, row) -> row.accountUuid.equals(accountUuid)
-                ? new Registered(row.accountUuid, row.password, "DISABLED", row.email)
+                ? new Registered(row.accountUuid, row.password, "DISABLED", row.email, row.role)
                 : row);
     }
 
@@ -111,7 +118,7 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
             if (rawPassword == null || !rawPassword.equals(registered.password)) {
                 return Optional.empty();
             }
-            return Optional.of(new AccountSnapshot(registered.accountUuid, registered.status));
+            return Optional.of(new AccountSnapshot(registered.accountUuid, registered.status, registered.role));
         }
         if (!present || rawPassword == null || !rawPassword.equals(password)) {
             return Optional.empty();
@@ -126,7 +133,8 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
                 .filter(row -> row.accountUuid.equals(accountUuid))
                 .findFirst();
         if (registered.isPresent()) {
-            return Optional.of(new AccountSnapshot(registered.get().accountUuid, registered.get().status));
+            return Optional.of(new AccountSnapshot(
+                    registered.get().accountUuid, registered.get().status, registered.get().role));
         }
         if (!present || !ACCOUNT_ID.equals(accountUuid)) {
             return Optional.empty();
@@ -140,6 +148,6 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
         }
     }
 
-    private record Registered(String accountUuid, String password, String status, String email) {
+    private record Registered(String accountUuid, String password, String status, String email, AccountRole role) {
     }
 }

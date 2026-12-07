@@ -1,5 +1,7 @@
 package com.teamon5.auth.application.port.in;
 
+import com.teamon5.auth.domain.model.AccountRole;
+
 public interface SignUpUseCase {
 
     Result signUp(Command command);
@@ -10,7 +12,8 @@ public interface SignUpUseCase {
             String email,
             String nickname,
             String displayName,
-            String contact
+            String contact,
+            String role
     ) {
     }
 
@@ -19,7 +22,8 @@ public interface SignUpUseCase {
             String accessToken,
             String refreshToken,
             long accessExpiresInSeconds,
-            long refreshExpiresInSeconds
+            long refreshExpiresInSeconds,
+            AccountRole role
     ) {
     }
 }

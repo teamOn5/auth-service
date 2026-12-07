@@ -6,6 +6,7 @@ import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort.BuyerRegistration;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
+import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.AccountSnapshot;
 import java.util.Map;
 import java.util.Optional;
@@ -99,7 +100,8 @@ public class HttpAccountGateway implements AccountCredentialPort, AccountStatusP
                     .body(Map.of(
                             "loginId", registration.loginId(),
                             "password", registration.rawPassword(),
-                            "email", registration.email()
+                            "email", registration.email(),
+                            "role", registration.role().name()
                     ))
                     .retrieve()
                     .body(AccountStatusBody.class);
@@ -144,9 +146,9 @@ public class HttpAccountGateway implements AccountCredentialPort, AccountStatusP
                 || body.status() == null || body.status().isBlank()) {
             return Optional.empty();
         }
-        return Optional.of(new AccountSnapshot(body.accountUuid(), body.status()));
+        return Optional.of(new AccountSnapshot(body.accountUuid(), body.status(), AccountRole.fromStored(body.role())));
     }
 
-    public record AccountStatusBody(String accountUuid, String status) {
+    public record AccountStatusBody(String accountUuid, String status, String role) {
     }
 }

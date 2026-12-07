@@ -16,6 +16,7 @@ import com.teamon5.auth.adaptor.out.persistence.OtpChallengeJpaRepository;
 import com.teamon5.auth.adaptor.out.persistence.RefreshTokenJpaRepository;
 import com.teamon5.auth.adaptor.out.relay.LoggingAuthEventRelay;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
+import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.Digests;
 import com.teamon5.auth.domain.model.OtpChallengeStatus;
 import com.teamon5.auth.domain.model.SessionStatus;
@@ -113,6 +114,7 @@ class AuthIntegrationTest {
                 .andExpect(jsonPath("$.code").value("COMMON2000"))
                 .andExpect(jsonPath("$.data.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.data.refreshToken").isNotEmpty())
+                .andExpect(jsonPath("$.data.role").value("MEMBER"))
                 .andExpect(jsonPath("$.data.accountUuid").doesNotExist())
                 .andExpect(jsonPath("$.data.email").doesNotExist())
                 .andExpect(jsonPath("$.data.nickname").doesNotExist())
@@ -156,6 +158,51 @@ class AuthIntegrationTest {
     }
 
     @Test
+    void 셀러로_가입하면_역할이_저장되고_응답과_토큰에_담긴다() throws Exception {
+        JsonNode signup = read(mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"loginId":"seller01","password":"secret-12","email":"seller@example.com","nickname":"셀러","displayName":"셀러 회원","contact":"010-5555-6666","role":"seller"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.role").value("SELLER"))
+                .andReturn());
+
+        assertThat(accounts.roleByLoginId("seller01")).isEqualTo(AccountRole.SELLER);
+        assertThat(jwtPayload(signup.path("data").path("accessToken").asText())).contains("\"role\":\"SELLER\"");
+
+        JsonNode login = read(mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"loginId\":\"seller01\",\"password\":\"secret-12\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.role").value("SELLER"))
+                .andReturn());
+
+        JsonNode refreshed = read(mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + login.path("data").path("refreshToken").asText() + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.role").value("SELLER"))
+                .andReturn());
+        assertThat(jwtPayload(refreshed.path("data").path("accessToken").asText())).contains("\"role\":\"SELLER\"");
+    }
+
+    @Test
+    void 관리자나_모르는_역할로는_가입할_수_없다() throws Exception {
+        for (String role : new String[] {"MANAGER", "ADMIN"}) {
+            mockMvc.perform(post("/api/v1/auth/signup")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"loginId":"manager01","password":"secret-12","email":"m@example.com","nickname":"관리자","displayName":"관리자","contact":"010-7777-8888","role":"%s"}
+                                    """.formatted(role)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value(AuthErrorCode.INVALID_REQUEST.code()));
+        }
+        assertThat(accounts.roleByLoginId("manager01")).isNull();
+        assertThat(sessions.findAll()).isEmpty();
+    }
+
+    @Test
     void 로그인_리프레시_로그아웃이_인증_테이블만_바꾼다() throws Exception {
         JsonNode login = read(mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -163,6 +210,7 @@ class AuthIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("COMMON2000"))
                 .andExpect(jsonPath("$.data.accountUuid").value(FakeAccountPorts.ACCOUNT_ID))
+                .andExpect(jsonPath("$.data.role").value("MEMBER"))
                 .andReturn());
 
         String accessToken = login.path("data").path("accessToken").asText();
@@ -266,6 +314,11 @@ class AuthIntegrationTest {
                 .extracting(row -> row.getStatus())
                 .isEqualTo(OtpChallengeStatus.CANCELLED);
         assertThat(accounts.status()).isEqualTo("ACTIVE");
+    }
+
+    private static String jwtPayload(String token) {
+        String payload = token.substring(token.indexOf('.') + 1, token.lastIndexOf('.'));
+        return new String(java.util.Base64.getUrlDecoder().decode(payload), java.nio.charset.StandardCharsets.UTF_8);
     }
 
     private JsonNode read(MvcResult result) throws Exception {
