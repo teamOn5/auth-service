@@ -13,7 +13,8 @@ public interface SignUpUseCase {
             String nickname,
             String displayName,
             String contact,
-            String role
+            String role,
+            String emailVerificationToken
     ) {
     }
 

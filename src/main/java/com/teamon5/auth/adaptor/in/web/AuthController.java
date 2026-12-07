@@ -5,6 +5,10 @@ import com.msa.common.web.response.ApiResponses;
 import com.teamon5.auth.adaptor.in.web.dto.IssueOtpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.LoginRequest;
 import com.teamon5.auth.adaptor.in.web.dto.RefreshRequest;
+import com.teamon5.auth.adaptor.in.web.dto.SignUpEmailCodeRequest;
+import com.teamon5.auth.adaptor.in.web.dto.SignUpEmailCodeResponse;
+import com.teamon5.auth.adaptor.in.web.dto.SignUpEmailVerifyRequest;
+import com.teamon5.auth.adaptor.in.web.dto.SignUpEmailVerifyResponse;
 import com.teamon5.auth.adaptor.in.web.dto.SignUpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.SignUpResponse;
 import com.teamon5.auth.adaptor.in.web.dto.TokenResponse;
@@ -14,6 +18,7 @@ import com.teamon5.auth.application.port.in.IssueOtpUseCase;
 import com.teamon5.auth.application.port.in.LoginUseCase;
 import com.teamon5.auth.application.port.in.LogoutUseCase;
 import com.teamon5.auth.application.port.in.RefreshTokenUseCase;
+import com.teamon5.auth.application.port.in.SignUpEmailVerificationUseCase;
 import com.teamon5.auth.application.port.in.SignUpUseCase;
 import com.teamon5.auth.application.port.in.VerifyOtpUseCase;
 import jakarta.validation.Valid;
@@ -35,6 +40,7 @@ public class AuthController {
     private final LogoutUseCase logoutUseCase;
     private final IssueOtpUseCase issueOtpUseCase;
     private final VerifyOtpUseCase verifyOtpUseCase;
+    private final SignUpEmailVerificationUseCase signUpEmailVerificationUseCase;
 
     public AuthController(
             SignUpUseCase signUpUseCase,
@@ -42,7 +48,8 @@ public class AuthController {
             RefreshTokenUseCase refreshTokenUseCase,
             LogoutUseCase logoutUseCase,
             IssueOtpUseCase issueOtpUseCase,
-            VerifyOtpUseCase verifyOtpUseCase
+            VerifyOtpUseCase verifyOtpUseCase,
+            SignUpEmailVerificationUseCase signUpEmailVerificationUseCase
     ) {
         this.signUpUseCase = signUpUseCase;
         this.loginUseCase = loginUseCase;
@@ -50,6 +57,24 @@ public class AuthController {
         this.logoutUseCase = logoutUseCase;
         this.issueOtpUseCase = issueOtpUseCase;
         this.verifyOtpUseCase = verifyOtpUseCase;
+        this.signUpEmailVerificationUseCase = signUpEmailVerificationUseCase;
+    }
+
+    @PostMapping(value = "/signup/email-code", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<SignUpEmailCodeResponse>> requestSignUpEmailCode(
+            @Valid @RequestBody SignUpEmailCodeRequest request
+    ) {
+        SignUpEmailVerificationUseCase.CodeIssued issued = signUpEmailVerificationUseCase.requestCode(request.email());
+        return ApiResponses.ok(new SignUpEmailCodeResponse(issued.expiresInSeconds(), issued.resendAfterSeconds()));
+    }
+
+    @PostMapping(value = "/signup/email-code/verify", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<SignUpEmailVerifyResponse>> verifySignUpEmailCode(
+            @Valid @RequestBody SignUpEmailVerifyRequest request
+    ) {
+        SignUpEmailVerificationUseCase.Verified verified =
+                signUpEmailVerificationUseCase.verifyCode(request.email(), request.code());
+        return ApiResponses.ok(new SignUpEmailVerifyResponse(verified.verificationToken(), verified.expiresInSeconds()));
     }
 
     @PostMapping(value = "/signup", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -61,7 +86,8 @@ public class AuthController {
                 request.nickname(),
                 request.displayName(),
                 request.contact(),
-                request.role()
+                request.role(),
+                request.emailVerificationToken()
         ));
         return ApiResponses.ok(new SignUpResponse(result.accessToken(), result.refreshToken(), result.role().name()));
     }
