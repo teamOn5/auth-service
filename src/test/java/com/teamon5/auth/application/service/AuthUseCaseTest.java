@@ -61,7 +61,7 @@ class AuthUseCaseTest {
         refreshTokenService = new RefreshTokenService(writes, accounts, tokens, compensation, publisher, clock);
         logoutService = new LogoutService(writes, revocation, publisher);
         issueOtpService = new IssueOtpService(
-                accounts, writes, compensation, mail, publisher, new VerificationProperties(Duration.ofMinutes(3)), clock
+                accounts, writes, compensation, mail, publisher, new VerificationProperties(Duration.ofMinutes(3), null, null, null), clock
         );
         verifyOtpService = new VerifyOtpService(accounts, writes, compensation, publisher, clock);
     }

@@ -14,6 +14,8 @@ import com.teamon5.auth.adaptor.out.persistence.AuthSessionJpaRepository;
 import com.teamon5.auth.adaptor.out.persistence.JpaAuthStore;
 import com.teamon5.auth.adaptor.out.persistence.OtpChallengeJpaRepository;
 import com.teamon5.auth.adaptor.out.persistence.RefreshTokenJpaRepository;
+import com.teamon5.auth.adaptor.out.persistence.SignUpEmailVerificationJpaRepository;
+import com.teamon5.auth.domain.model.SignUpEmailVerificationStatus;
 import com.teamon5.auth.adaptor.out.relay.LoggingAuthEventRelay;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountRole;
@@ -83,6 +85,9 @@ class AuthIntegrationTest {
     private AuthEventJpaRepository events;
 
     @Autowired
+    private SignUpEmailVerificationJpaRepository signupVerifications;
+
+    @Autowired
     private AuthOutboxJpaRepository outboxRows;
 
     @BeforeEach
@@ -90,6 +95,7 @@ class AuthIntegrationTest {
         refreshTokens.deleteAll();
         sessions.deleteAll();
         challenges.deleteAll();
+        signupVerifications.deleteAll();
         events.deleteAll();
         outboxRows.deleteAll();
         accounts.reset();
@@ -110,8 +116,8 @@ class AuthIntegrationTest {
     @Test
     void 가입하면_구매_가능한_계정과_프로필만_연결되고_세션이_열린다() throws Exception {
         String body = """
-                {"loginId":"buyer01","password":"secret-12","email":"buyer@example.com","nickname":"구매자","displayName":"구매 회원","contact":"010-1111-2222"}
-                """;
+                {"loginId":"buyer01","password":"secret-12","email":"buyer@example.com","nickname":"구매자","displayName":"구매 회원","contact":"010-1111-2222","emailVerificationToken":"%s"}
+                """.formatted(verifiedToken("buyer@example.com"));
         JsonNode signup = read(mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
@@ -139,9 +145,19 @@ class AuthIntegrationTest {
         });
         assertThat(sessions.findAll()).singleElement().extracting(row -> row.getStatus()).isEqualTo(SessionStatus.ACTIVE);
 
+        // 쓴 토큰은 다시 못 쓴다.
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(AuthErrorCode.EMAIL_NOT_VERIFIED.code()));
+
+        String sameLoginId = """
+                {"loginId":"buyer01","password":"secret-12","email":"other@example.com","nickname":"구매자2","displayName":"구매 회원","contact":"010-1111-2223","emailVerificationToken":"%s"}
+                """.formatted(verifiedToken("other@example.com"));
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sameLoginId))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(AuthErrorCode.DUPLICATE_LOGIN_ID.code()))
                 .andExpect(jsonPath("$.message").value(AuthErrorCode.DUPLICATE_LOGIN_ID.message()));
@@ -153,11 +169,14 @@ class AuthIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"loginId":"buyer02","password":"secret-12","email":"buyer2@example.com","nickname":"다른회원","displayName":"구매 회원","contact":"010-3333-4444"}
-                                """))
+                                {"loginId":"buyer02","password":"secret-12","email":"buyer2@example.com","nickname":"다른회원","displayName":"구매 회원","contact":"010-3333-4444","emailVerificationToken":"%s"}
+                                """.formatted(verifiedToken("buyer2@example.com"))))
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.message").value(AuthErrorCode.PROFILE_SERVICE_UNAVAILABLE.message()));
         assertThat(accounts.statusByLoginId("buyer02")).isEqualTo("DISABLED");
+        // 가입이 실패했으니 인증은 다시 쓸 수 있게 남는다.
+        assertThat(signupVerifications.findAll()).singleElement()
+                .extracting(row -> row.getStatus()).isEqualTo(SignUpEmailVerificationStatus.VERIFIED);
         assertThat(profiles.last()).isNull();
         assertThat(sessions.findAll()).isEmpty();
     }
@@ -167,8 +186,8 @@ class AuthIntegrationTest {
         JsonNode signup = read(mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"loginId":"seller01","password":"secret-12","email":"seller@example.com","nickname":"셀러","displayName":"셀러 회원","contact":"010-5555-6666","role":"seller"}
-                                """))
+                                {"loginId":"seller01","password":"secret-12","email":"seller@example.com","nickname":"셀러","displayName":"셀러 회원","contact":"010-5555-6666","role":"seller","emailVerificationToken":"%s"}
+                                """.formatted(verifiedToken("seller@example.com"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.role").value("SELLER"))
                 .andReturn());
@@ -198,13 +217,95 @@ class AuthIntegrationTest {
             mockMvc.perform(post("/api/v1/auth/signup")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
-                                    {"loginId":"manager01","password":"secret-12","email":"m@example.com","nickname":"관리자","displayName":"관리자","contact":"010-7777-8888","role":"%s"}
+                                    {"loginId":"manager01","password":"secret-12","email":"m@example.com","nickname":"관리자","displayName":"관리자","contact":"010-7777-8888","role":"%s","emailVerificationToken":"unused"}
                                     """.formatted(role)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value(AuthErrorCode.INVALID_REQUEST.code()));
         }
         assertThat(accounts.roleByLoginId("manager01")).isNull();
         assertThat(sessions.findAll()).isEmpty();
+    }
+
+    @Test
+    void 이메일_인증_없이는_가입할_수_없다() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"loginId":"buyer03","password":"secret-12","email":"buyer3@example.com","nickname":"회원3","displayName":"구매 회원","contact":"010-0000-0003","emailVerificationToken":"forged-token"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(AuthErrorCode.EMAIL_NOT_VERIFIED.code()));
+        assertThat(accounts.statusByLoginId("buyer03")).isNull();
+    }
+
+    @Test
+    void 다른_이메일로_받은_인증_토큰으로는_가입할_수_없다() throws Exception {
+        String token = verifiedToken("owner@example.com");
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"loginId":"buyer04","password":"secret-12","email":"victim@example.com","nickname":"회원4","displayName":"구매 회원","contact":"010-0000-0004","emailVerificationToken":"%s"}
+                                """.formatted(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(AuthErrorCode.EMAIL_NOT_VERIFIED.code()));
+        assertThat(accounts.statusByLoginId("buyer04")).isNull();
+    }
+
+    @Test
+    void 인증_코드는_쿨다운_뒤에_다시_보내고_오답이_쌓이면_무효가_된다() throws Exception {
+        requestCode("retry@example.com").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.expiresInSeconds").value(180))
+                .andExpect(jsonPath("$.data.resendAfterSeconds").value(60));
+        requestCode("retry@example.com")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value(AuthErrorCode.OTP_RESEND_TOO_SOON.code()));
+        assertThat(mail.calls()).isEqualTo(1);
+
+        String wrong = mail.lastCode().equals("000000") ? "111111" : "000000";
+        for (int i = 0; i < 4; i++) {
+            verifyCode("retry@example.com", wrong)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value(AuthErrorCode.OTP_INVALID.code()));
+        }
+        verifyCode("retry@example.com", wrong)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value(AuthErrorCode.OTP_ATTEMPTS_EXCEEDED.code()));
+        verifyCode("retry@example.com", mail.lastCode())
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(AuthErrorCode.OTP_NOT_FOUND.code()));
+    }
+
+    @Test
+    void 메일_발송이_실패하면_인증을_취소한다() throws Exception {
+        mail.setFail(true);
+        requestCode("down@example.com")
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value(AuthErrorCode.MAIL_SEND_FAILED.code()));
+        assertThat(signupVerifications.findAll()).singleElement()
+                .extracting(row -> row.getStatus()).isEqualTo(SignUpEmailVerificationStatus.CANCELLED);
+    }
+
+    private String verifiedToken(String email) throws Exception {
+        requestCode(email).andExpect(status().isOk());
+        JsonNode verified = read(verifyCode(email, mail.lastCode())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.expiresInSeconds").value(900))
+                .andReturn());
+        String token = verified.path("data").path("verificationToken").asText();
+        assertThat(token).isNotBlank();
+        return token;
+    }
+
+    private org.springframework.test.web.servlet.ResultActions requestCode(String email) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/signup/email-code")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\"}"));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions verifyCode(String email, String code) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/signup/email-code/verify")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"code\":\"" + code + "\"}"));
     }
 
     @Test
