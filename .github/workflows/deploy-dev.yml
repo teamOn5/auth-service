@@ -47,7 +47,19 @@ jobs:
 
       - name: 5. G29 로컬 컨테이너 배포 (dev)
         shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
+        env:
+          SPRING_MAIL_HOST: ${{ secrets.SPRING_MAIL_HOST }}
+          SPRING_MAIL_PORT: ${{ secrets.SPRING_MAIL_PORT }}
+          SPRING_MAIL_USERNAME: ${{ secrets.SPRING_MAIL_USERNAME }}
+          SPRING_MAIL_PASSWORD: ${{ secrets.SPRING_MAIL_PASSWORD }}
         run: |
+          if (-not $env:SPRING_MAIL_HOST -or -not $env:SPRING_MAIL_USERNAME -or -not $env:SPRING_MAIL_PASSWORD) {
+            throw "SPRING_MAIL_HOST/USERNAME/PASSWORD secrets are required (signup email verification)."
+          }
+          if (-not $env:SPRING_MAIL_PORT) {
+            $env:SPRING_MAIL_PORT = "587"
+          }
+
           docker rm -f app-auth-service 2>$null
           docker compose -f docker-compose.dev.yml down --remove-orphans
           if ($LASTEXITCODE -ne 0) {

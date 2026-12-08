@@ -57,6 +57,9 @@ auth:
     refresh-ttl: 2d
   verification:
     otp-ttl: 3m
+    signup-token-ttl: 15m
+    resend-cooldown: 60s
+    max-attempts: 5
   account-service:
     base-url: ${ACCOUNT_SERVICE_BASE_URL:}
   profile-service:
