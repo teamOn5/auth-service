@@ -52,6 +52,7 @@ jobs:
           SPRING_MAIL_PORT: ${{ secrets.SPRING_MAIL_PORT }}
           SPRING_MAIL_USERNAME: ${{ secrets.SPRING_MAIL_USERNAME }}
           SPRING_MAIL_PASSWORD: ${{ secrets.SPRING_MAIL_PASSWORD }}
+          INTERNAL_TOKEN_SECRET: ${{ secrets.INTERNAL_TOKEN_SECRET }}
         run: |
           if (-not $env:SPRING_MAIL_HOST -or -not $env:SPRING_MAIL_USERNAME -or -not $env:SPRING_MAIL_PASSWORD) {
             throw "SPRING_MAIL_HOST/USERNAME/PASSWORD secrets are required (signup email verification)."

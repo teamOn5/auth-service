@@ -64,6 +64,7 @@ jobs:
           # 다른 서비스와 같이 backend EC2 사설 IP 로 Eureka 에 등록한다.
           EUREKA_INSTANCE_IP_ADDRESS: ${{ secrets.BACKEND_EC2_PRIVATE_IP }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          INTERNAL_TOKEN_SECRET: ${{ secrets.INTERNAL_TOKEN_SECRET }}
           REDIS_HOST: ${{ secrets.SPRING_DATA_REDIS_HOST }}
           REDIS_PORT: ${{ secrets.SPRING_DATA_REDIS_PORT }}
           REDIS_PASSWORD: ${{ secrets.SPRING_DATA_REDIS_PASSWORD }}
@@ -80,6 +81,13 @@ jobs:
           fi
           if [ "$(printf '%s' "$JWT_SECRET" | wc -c)" -lt 32 ]; then
             echo "JWT_SECRET must be at least 32 bytes." >&2
+            exit 1
+          fi
+          # 내부 토큰 키는 없어도 배포한다(서명만 빠짐). 있으면 common-auth 와 같이 32바이트 이상이어야 기동된다.
+          if [ -z "$INTERNAL_TOKEN_SECRET" ]; then
+            echo "::warning::INTERNAL_TOKEN_SECRET secret is empty. /internal/profiles calls will not be signed."
+          elif [ "$(printf '%s' "$INTERNAL_TOKEN_SECRET" | wc -c)" -lt 32 ]; then
+            echo "INTERNAL_TOKEN_SECRET must be at least 32 bytes." >&2
             exit 1
           fi
           if [ -z "$REDIS_HOST" ]; then
@@ -110,6 +118,7 @@ jobs:
           EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=$EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
           EUREKA_INSTANCE_IP_ADDRESS=$EUREKA_INSTANCE_IP_ADDRESS
           JWT_SECRET=$JWT_SECRET
+          INTERNAL_TOKEN_SECRET=$INTERNAL_TOKEN_SECRET
           REDIS_HOST=$REDIS_HOST
           REDIS_PORT=${REDIS_PORT:-6379}
           REDIS_PASSWORD=$REDIS_PASSWORD
