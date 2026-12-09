@@ -22,6 +22,8 @@ services:
       EUREKA_INSTANCE_IP_ADDRESS: ${EUREKA_INSTANCE_IP_ADDRESS}
       EUREKA_INSTANCE_NON_SECURE_PORT: 8110
       JWT_SECRET: ${JWT_SECRET}
+      # 서비스 간 호출(/internal/profiles) 서명 키. 게이트웨이 gateway.env 와 같은 값. 비면 서명하지 않는다.
+      INTERNAL_TOKEN_SECRET: ${INTERNAL_TOKEN_SECRET:-}
       # 로그아웃한 access 토큰 jti 를 gateway 와 같은 Redis 에 기록한다.
       REDIS_HOST: ${REDIS_HOST}
       REDIS_PORT: ${REDIS_PORT:-6379}

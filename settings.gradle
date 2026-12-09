@@ -10,6 +10,7 @@ if (commonModuleDir.isDirectory()) {
         dependencySubstitution {
             substitute(module('com.teamon5:common-core')).using(project(':common-core'))
             substitute(module('com.teamon5:common-web')).using(project(':common-web'))
+            substitute(module('com.teamon5:common-auth')).using(project(':common-auth'))
         }
     }
 }
