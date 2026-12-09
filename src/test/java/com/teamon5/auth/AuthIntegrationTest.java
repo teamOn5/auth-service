@@ -16,6 +16,10 @@ import com.teamon5.auth.adaptor.out.persistence.OtpChallengeJpaRepository;
 import com.teamon5.auth.adaptor.out.persistence.RefreshTokenJpaRepository;
 import com.teamon5.auth.adaptor.out.persistence.SignUpEmailVerificationJpaRepository;
 import com.teamon5.auth.domain.model.SignUpEmailVerificationStatus;
+import com.teamon5.auth.domain.model.SignUpPolicy;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import com.teamon5.auth.adaptor.out.relay.LoggingAuthEventRelay;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountRole;
@@ -220,7 +224,9 @@ class AuthIntegrationTest {
                                     {"loginId":"manager01","password":"secret-12","email":"m@example.com","nickname":"관리자","displayName":"관리자","contact":"010-7777-8888","role":"%s","emailVerificationToken":"unused"}
                                     """.formatted(role)))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value(AuthErrorCode.INVALID_REQUEST.code()));
+                    .andExpect(jsonPath("$.code").value("COMMON4000"))
+                    .andExpect(jsonPath("$.errors[0].field").value("role"))
+                    .andExpect(jsonPath("$.errors[0].reason").value(SignUpPolicy.ROLE_NOT_ALLOWED));
         }
         assertThat(accounts.roleByLoginId("manager01")).isNull();
         assertThat(sessions.findAll()).isEmpty();
@@ -306,6 +312,41 @@ class AuthIntegrationTest {
         return mockMvc.perform(post("/api/v1/auth/signup/email-code/verify")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"" + email + "\",\"code\":\"" + code + "\"}"));
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void 가입_입력_오류는_필드별_안내로_한_번에_내려가고_로그에_입력값을_남기지_않는다(CapturedOutput output) throws Exception {
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"loginId":"ab","password":"weakpw","email":"not-mail","nickname":"a","displayName":"","contact":"010","emailVerificationToken":""}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON4000"))
+                .andExpect(jsonPath("$.errors[?(@.field=='loginId')].reason").value(SignUpPolicy.LOGIN_ID_FORMAT))
+                .andExpect(jsonPath("$.errors[?(@.field=='password')].reason").value(org.hamcrest.Matchers.containsInAnyOrder(
+                        SignUpPolicy.PASSWORD_TOO_SHORT, SignUpPolicy.PASSWORD_COMBINATION)))
+                .andExpect(jsonPath("$.errors[?(@.field=='password')].value").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.nullValue())))
+                .andExpect(jsonPath("$.errors[?(@.field=='email')].reason").value(SignUpPolicy.EMAIL_FORMAT))
+                .andExpect(jsonPath("$.errors[?(@.field=='nickname')].reason").value(SignUpPolicy.NICKNAME_FORMAT))
+                .andExpect(jsonPath("$.errors[?(@.field=='displayName')].reason").value(SignUpPolicy.DISPLAY_NAME_REQUIRED))
+                .andExpect(jsonPath("$.errors[?(@.field=='emailVerificationToken')].reason").value(SignUpPolicy.VERIFICATION_TOKEN_REQUIRED))
+                .andExpect(jsonPath("$.errors.length()").value(7));
+
+        assertThat(output.getOut()).contains("입력 오류 7건", "password=" + SignUpPolicy.PASSWORD_COMBINATION);
+        assertThat(output.getOut()).doesNotContain("weakpw");
+        assertThat(accounts.statusByLoginId("ab")).isNull();
+    }
+
+    @Test
+    void 인증_코드_요청_오류도_안내_문구로_내려간다() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/signup/email-code/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"a@b.com\",\"code\":\"12ab\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("code"))
+                .andExpect(jsonPath("$.errors[0].reason").value("인증 코드는 숫자 6자리입니다."));
     }
 
     @Test

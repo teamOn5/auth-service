@@ -11,6 +11,9 @@ import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.AccountSnapshot;
 import com.teamon5.auth.domain.model.Digests;
+import com.teamon5.auth.domain.model.SignUpPolicy;
+import java.util.List;
+import java.util.stream.Collectors;
 import java.time.Clock;
 import java.time.Instant;
 import org.springframework.stereotype.Service;
@@ -93,26 +96,19 @@ public class SignUpService implements SignUpUseCase {
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.INVALID_REQUEST, "role not allowed for signup"));
     }
 
+    /** 웹 검증을 거치지 않는 호출도 같은 규칙으로 막는다. 상세(로그용)에는 필드 이름만 남긴다. */
     private static void validate(Command command) {
-        if (command.loginId() == null || !command.loginId().trim().matches("[A-Za-z0-9._-]{4,50}")) {
-            throw new BusinessException(AuthErrorCode.INVALID_REQUEST, "login id format");
+        List<SignUpPolicy.Violation> violations = SignUpPolicy.check(new SignUpPolicy.Input(
+                command.loginId(), command.rawPassword(), command.email(), command.nickname(),
+                command.displayName(), command.contact(), command.role(), command.emailVerificationToken()
+        ));
+        if (violations.isEmpty()) {
+            return;
         }
-        if (command.rawPassword() == null || command.rawPassword().length() < 8 || command.rawPassword().length() > 72) {
-            throw new BusinessException(AuthErrorCode.INVALID_REQUEST, "password length");
-        }
-        String email = command.email() == null ? "" : command.email().trim();
-        if (email.length() > 254 || email.contains(" ") || !email.contains("@")) {
-            throw new BusinessException(AuthErrorCode.INVALID_REQUEST, "email format");
-        }
-        if (isBlank(command.emailVerificationToken())) {
+        if (violations.stream().allMatch(v -> v.field().equals("emailVerificationToken"))) {
             throw new BusinessException(AuthErrorCode.EMAIL_NOT_VERIFIED, "signup token missing");
         }
-        if (isBlank(command.nickname()) || isBlank(command.displayName()) || isBlank(command.contact())) {
-            throw new BusinessException(AuthErrorCode.INVALID_REQUEST, "profile fields blank");
-        }
-    }
-
-    private static boolean isBlank(String value) {
-        return value == null || value.isBlank();
+        throw new BusinessException(AuthErrorCode.INVALID_REQUEST, "signup invalid fields: "
+                + violations.stream().map(SignUpPolicy.Violation::field).distinct().collect(Collectors.joining(",")));
     }
 }
