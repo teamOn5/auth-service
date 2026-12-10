@@ -6,9 +6,11 @@ import com.teamon5.auth.application.port.out.AccountRecoveryPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort.BuyerRegistration;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
+import com.teamon5.auth.application.port.out.SocialAccountPort;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.AccountSnapshot;
+import com.teamon5.auth.domain.model.SocialProvider;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,7 +25,8 @@ import org.springframework.web.client.RestClientResponseException;
 @Component
 @ConditionalOnExpression("'${auth.account-service.base-url:}'.length() > 0")
 public class HttpAccountGateway
-        implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort, AccountRecoveryPort {
+        implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort, AccountRecoveryPort,
+        SocialAccountPort {
 
     private final RestClient restClient;
     private final boolean configured;
@@ -152,7 +155,7 @@ public class HttpAccountGateway
         }
     }
 
-    // 외부 계정 서비스에는 아이디 찾기·비밀번호 변경 API 가 정해져 있지 않다. 호출하지 않고 실패로 알린다.
+    // 외부 계정 서비스에는 아이디 찾기·비밀번호 변경·소셜 연결 API 가 정해져 있지 않다. 호출하지 않고 실패로 알린다.
     @Override
     public Optional<RecoverableAccount> findActiveByEmail(String email) {
         throw recoveryUnsupported();
@@ -165,6 +168,21 @@ public class HttpAccountGateway
 
     @Override
     public void changePassword(String accountUuid, String rawPassword) {
+        throw recoveryUnsupported();
+    }
+
+    @Override
+    public Optional<String> findAccountUuid(SocialProvider provider, String providerUserId) {
+        throw recoveryUnsupported();
+    }
+
+    @Override
+    public Optional<SocialProvider> findSignUpProvider(String accountUuid) {
+        throw recoveryUnsupported();
+    }
+
+    @Override
+    public void link(SocialProvider provider, String providerUserId, String accountUuid, boolean signedUp) {
         throw recoveryUnsupported();
     }
 

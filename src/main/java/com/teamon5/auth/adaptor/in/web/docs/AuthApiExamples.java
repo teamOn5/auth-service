@@ -142,4 +142,8 @@ final class AuthApiExamples {
     static final String PASSWORD_CHANGE_WRONG_CURRENT = """
             { "currentPassword": "Wrong12!!", "newPassword": "NewSecret12!" }
             """;
+
+    static final String SOCIAL_LOGIN = """
+            { "code": "리다이렉트 주소의 code 값" }
+            """;
 }

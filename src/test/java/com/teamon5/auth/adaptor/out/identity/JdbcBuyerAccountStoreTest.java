@@ -7,7 +7,14 @@ import com.msa.common.core.error.BusinessException;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort.BuyerRegistration;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountSnapshot;
+import com.teamon5.auth.domain.model.SocialProvider;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,5 +73,52 @@ class JdbcBuyerAccountStoreTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(exception -> ((BusinessException) exception).getErrorCode())
                 .isEqualTo(AuthErrorCode.ACCOUNT_NOT_FOUND);
+    }
+
+    @Test
+    void 제공자_계정은_처음_연결한_계정에_남는다() {
+        store.link(SocialProvider.GOOGLE, "g-1", "11111111-1111-1111-1111-111111111111", true);
+        store.link(SocialProvider.GOOGLE, "g-1", "22222222-2222-2222-2222-222222222222", true);
+
+        assertThat(store.findAccountUuid(SocialProvider.GOOGLE, "g-1"))
+                .contains("11111111-1111-1111-1111-111111111111");
+        assertThat(store.findAccountUuid(SocialProvider.KAKAO, "g-1")).isEmpty();
+    }
+
+    @Test
+    void 소셜로_가입한_계정만_가입_제공자를_가진다() {
+        store.link(SocialProvider.KAKAO, "k-1", "11111111-1111-1111-1111-111111111111", true);
+        store.link(SocialProvider.GOOGLE, "g-1", "11111111-1111-1111-1111-111111111111", false);
+        store.link(SocialProvider.GOOGLE, "g-2", "22222222-2222-2222-2222-222222222222", false);
+
+        assertThat(store.findSignUpProvider("11111111-1111-1111-1111-111111111111"))
+                .contains(SocialProvider.KAKAO);
+        assertThat(store.findSignUpProvider("22222222-2222-2222-2222-222222222222")).isEmpty();
+    }
+
+    @Test
+    void 같은_제공자_계정을_동시에_연결해도_하나만_남는다() throws Exception {
+        int threads = 8;
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            List<Future<?>> results = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                String accountUuid = UUID.randomUUID().toString();
+                results.add(pool.submit(() -> {
+                    start.await();
+                    store.link(SocialProvider.KAKAO, "k-1", accountUuid, true);
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (Future<?> result : results) {
+                result.get();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(store.findAccountUuid(SocialProvider.KAKAO, "k-1")).isPresent();
     }
 }

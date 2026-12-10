@@ -13,21 +13,25 @@ public class SignUpEmailVerificationService implements SignUpEmailVerificationUs
     private final EmailVerificationCodes codes;
     private final AccountRegistrationPort accountRegistrationPort;
     private final VerificationProperties properties;
+    private final SocialAccountGuard socialAccountGuard;
 
     public SignUpEmailVerificationService(
             EmailVerificationCodes codes,
             AccountRegistrationPort accountRegistrationPort,
-            VerificationProperties properties
+            VerificationProperties properties,
+            SocialAccountGuard socialAccountGuard
     ) {
         this.codes = codes;
         this.accountRegistrationPort = accountRegistrationPort;
         this.properties = properties;
+        this.socialAccountGuard = socialAccountGuard;
     }
 
     @Override
     public CodeIssued requestCode(String email) {
         String normalized = EmailVerificationCodes.normalizeEmail(email);
         if (accountRegistrationPort.emailRegistered(normalized)) {
+            socialAccountGuard.rejectSocialSignUp(normalized);
             throw new BusinessException(AuthErrorCode.DUPLICATE_EMAIL, "email in use");
         }
         codes.send(normalized, OtpPurpose.SIGN_UP);

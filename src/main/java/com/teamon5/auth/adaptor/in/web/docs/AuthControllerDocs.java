@@ -16,6 +16,7 @@ import com.teamon5.auth.adaptor.in.web.dto.SignUpEmailVerifyRequest;
 import com.teamon5.auth.adaptor.in.web.dto.SignUpEmailVerifyResponse;
 import com.teamon5.auth.adaptor.in.web.dto.SignUpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.SignUpResponse;
+import com.teamon5.auth.adaptor.in.web.dto.SocialLoginRequest;
 import com.teamon5.auth.adaptor.in.web.dto.TokenResponse;
 import com.teamon5.auth.adaptor.in.web.dto.VerifyOtpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.VerifyOtpResponse;
@@ -24,6 +25,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
@@ -33,7 +35,7 @@ import org.springframework.http.ResponseEntity;
 @SecurityScheme(name = AuthApiExamples.BEARER, type = SecuritySchemeType.HTTP, scheme = "bearer",
         bearerFormat = "JWT", description = "로그인·가입 응답의 accessToken (Bearer 없이 토큰만 넣는다)")
 @Tag(name = "인증", description = "회원가입(이메일 인증 → 가입), 로그인, 토큰 재발급, 로그아웃, OTP,"
-        + " 아이디 찾기, 비밀번호 재설정·변경 API."
+        + " 아이디 찾기, 비밀번호 재설정·변경, 구글·카카오 로그인 API."
         + " 입력 오류는 400 COMMON4000이고 errors[{field, reason}]에 어긴 항목이 모두 담긴다.")
 public interface AuthControllerDocs {
 
@@ -47,7 +49,7 @@ public interface AuthControllerDocs {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
                     description = "이메일 형식 오류(COMMON4000, AUTH4000)"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
-                    description = "이미 가입된 이메일(AUTH4092). 코드를 보내지 않는다"),
+                    description = "이미 가입된 이메일(AUTH4092), 소셜로 가입한 이메일(구글 AUTH4093, 카카오 AUTH4094). 코드를 보내지 않는다"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429",
                     description = "재요청 대기 시간 전(AUTH4290)"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
@@ -92,7 +94,7 @@ public interface AuthControllerDocs {
                     description = "입력 규칙 위반(COMMON4000, errors에 항목별 안내),"
                             + " 이메일 인증 안 됨·토큰 만료(AUTH4003)"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
-                    description = "이미 가입된 아이디(AUTH4090), 이미 쓰는 닉네임(AUTH4091), 이미 가입된 이메일(AUTH4092)"),
+                    description = "이미 가입된 아이디(AUTH4090), 이미 쓰는 닉네임(AUTH4091), 이미 가입된 이메일(AUTH4092), 소셜로 가입한 이메일(구글 AUTH4093, 카카오 AUTH4094)"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
                     description = "계정·프로필 서비스 호출 실패(AUTH5020, AUTH5023)")
     })
@@ -124,6 +126,36 @@ public interface AuthControllerDocs {
                     @ExampleObject(name = "비밀번호 불일치 (401 AUTH4010)",
                             value = AuthApiExamples.LOGIN_WRONG_PASSWORD)}))
             LoginRequest request);
+
+    @Operation(summary = "소셜 로그인 (구글·카카오)",
+            description = "프론트가 제공자 로그인 화면에서 받은 인가 코드를 보내면 토큰을 준다. 응답 형식은 로그인과 같다."
+                    + " 처음 온 사용자는 제공자가 인증한 이메일의 계정이 있으면 연동하고, 없으면 구매자로 자동 가입한다"
+                    + "(닉네임 임의 생성, 연락처 없음). 제공자 키가 설정되지 않은 환경에서는 503이다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+                    description = "로그인 성공. accountUuid, 토큰, 토큰 유효 시간(초), role"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "code 누락(COMMON4000), 인증된 이메일이 없음(AUTH4006)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+                    description = "인가 코드가 틀렸거나 만료·사용됨(AUTH4015)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+                    description = "로그인할 수 없는 계정 상태(AUTH4030)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "google, kakao가 아닌 제공자(AUTH4042)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+                    description = "같은 사용자의 첫 로그인이 동시에 처리됨(AUTH4092). 다시 시도한다"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
+                    description = "제공자 서버 호출 실패(AUTH5025), 프로필 서비스 호출 실패(AUTH5023)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
+                    description = "제공자 키가 설정되지 않음(AUTH5030)")
+    })
+    ResponseEntity<ApiResponse<TokenResponse>> socialLogin(
+            @Parameter(description = "로그인 제공자", schema = @Schema(allowableValues = {"google", "kakao"}))
+            String provider,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples =
+                    @ExampleObject(name = "인가 코드 전달 (code를 실제 값으로 바꾼다)",
+                            value = AuthApiExamples.SOCIAL_LOGIN)))
+            SocialLoginRequest request);
 
     @Operation(summary = "토큰 재발급",
             description = "refreshToken으로 새 accessToken·refreshToken을 받는다."
@@ -208,6 +240,8 @@ public interface AuthControllerDocs {
                     description = "이메일 형식 오류(COMMON4000, AUTH4000)"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
                     description = "이 이메일로 가입된 계정 없음(AUTH4041)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+                    description = "소셜로 가입한 이메일(구글 AUTH4093, 카카오 AUTH4094). 소셜 로그인을 쓴다"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429",
                     description = "재요청 대기 시간 전(AUTH4290)"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
@@ -248,6 +282,8 @@ public interface AuthControllerDocs {
                     description = "이메일 형식 오류(COMMON4000, AUTH4000)"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
                     description = "이 이메일로 가입된 계정 없음(AUTH4041)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+                    description = "소셜로 가입한 이메일(구글 AUTH4093, 카카오 AUTH4094). 소셜 로그인을 쓴다"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429",
                     description = "재요청 대기 시간 전(AUTH4290)"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",

@@ -18,6 +18,7 @@ import com.teamon5.auth.adaptor.in.web.dto.SignUpEmailVerifyRequest;
 import com.teamon5.auth.adaptor.in.web.dto.SignUpEmailVerifyResponse;
 import com.teamon5.auth.adaptor.in.web.dto.SignUpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.SignUpResponse;
+import com.teamon5.auth.adaptor.in.web.dto.SocialLoginRequest;
 import com.teamon5.auth.adaptor.in.web.dto.TokenResponse;
 import com.teamon5.auth.adaptor.in.web.dto.VerifyOtpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.VerifyOtpResponse;
@@ -29,11 +30,13 @@ import com.teamon5.auth.application.port.in.LogoutUseCase;
 import com.teamon5.auth.application.port.in.RefreshTokenUseCase;
 import com.teamon5.auth.application.port.in.SignUpEmailVerificationUseCase;
 import com.teamon5.auth.application.port.in.SignUpUseCase;
+import com.teamon5.auth.application.port.in.SocialLoginUseCase;
 import com.teamon5.auth.application.port.in.VerifyOtpUseCase;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -53,6 +56,7 @@ public class AuthController implements AuthControllerDocs {
     private final SignUpEmailVerificationUseCase signUpEmailVerificationUseCase;
     private final AccountRecoveryUseCase accountRecoveryUseCase;
     private final ChangePasswordUseCase changePasswordUseCase;
+    private final SocialLoginUseCase socialLoginUseCase;
 
     public AuthController(
             SignUpUseCase signUpUseCase,
@@ -63,7 +67,8 @@ public class AuthController implements AuthControllerDocs {
             VerifyOtpUseCase verifyOtpUseCase,
             SignUpEmailVerificationUseCase signUpEmailVerificationUseCase,
             AccountRecoveryUseCase accountRecoveryUseCase,
-            ChangePasswordUseCase changePasswordUseCase
+            ChangePasswordUseCase changePasswordUseCase,
+            SocialLoginUseCase socialLoginUseCase
     ) {
         this.signUpUseCase = signUpUseCase;
         this.loginUseCase = loginUseCase;
@@ -74,6 +79,7 @@ public class AuthController implements AuthControllerDocs {
         this.signUpEmailVerificationUseCase = signUpEmailVerificationUseCase;
         this.accountRecoveryUseCase = accountRecoveryUseCase;
         this.changePasswordUseCase = changePasswordUseCase;
+        this.socialLoginUseCase = socialLoginUseCase;
     }
 
     @Override
@@ -118,6 +124,17 @@ public class AuthController implements AuthControllerDocs {
                 new LoginUseCase.Command(request.loginId(), request.password())
         );
         return ApiResponses.ok(TokenResponse.from(result));
+    }
+
+    @Override
+    @PostMapping(value = "/oauth/{provider}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<TokenResponse>> socialLogin(
+            @PathVariable("provider") String provider,
+            @Valid @RequestBody SocialLoginRequest request
+    ) {
+        return ApiResponses.ok(TokenResponse.from(
+                socialLoginUseCase.login(new SocialLoginUseCase.Command(provider, request.code()))
+        ));
     }
 
     @Override

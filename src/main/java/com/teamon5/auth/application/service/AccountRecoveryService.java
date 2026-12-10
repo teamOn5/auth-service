@@ -20,6 +20,7 @@ public class AccountRecoveryService implements AccountRecoveryUseCase {
     private final SignUpVerificationWriter verificationWriter;
     private final AccountRecoveryPort accountRecoveryPort;
     private final PasswordChangeSupport passwordChangeSupport;
+    private final SocialAccountGuard socialAccountGuard;
     private final VerificationProperties properties;
     private final Clock clock;
 
@@ -28,6 +29,7 @@ public class AccountRecoveryService implements AccountRecoveryUseCase {
             SignUpVerificationWriter verificationWriter,
             AccountRecoveryPort accountRecoveryPort,
             PasswordChangeSupport passwordChangeSupport,
+            SocialAccountGuard socialAccountGuard,
             VerificationProperties properties,
             Clock clock
     ) {
@@ -35,6 +37,7 @@ public class AccountRecoveryService implements AccountRecoveryUseCase {
         this.verificationWriter = verificationWriter;
         this.accountRecoveryPort = accountRecoveryPort;
         this.passwordChangeSupport = passwordChangeSupport;
+        this.socialAccountGuard = socialAccountGuard;
         this.properties = properties;
         this.clock = clock;
     }
@@ -88,7 +91,7 @@ public class AccountRecoveryService implements AccountRecoveryUseCase {
 
     private CodeIssued sendCode(String email, OtpPurpose purpose) {
         String normalized = EmailVerificationCodes.normalizeEmail(email);
-        requireAccount(normalized);
+        socialAccountGuard.rejectSocialSignUpAccount(requireAccount(normalized).accountUuid());
         codes.send(normalized, purpose);
         return new CodeIssued(properties.otpTtl().toSeconds(), properties.resendCooldown().toSeconds());
     }
