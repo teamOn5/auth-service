@@ -5,9 +5,11 @@ import com.teamon5.auth.application.port.out.AccountCredentialPort;
 import com.teamon5.auth.application.port.out.AccountRecoveryPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
+import com.teamon5.auth.application.port.out.SocialAccountPort;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.AccountSnapshot;
+import com.teamon5.auth.domain.model.SocialProvider;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Locale;
@@ -19,7 +21,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 public class JdbcBuyerAccountStore
-        implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort, AccountRecoveryPort {
+        implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort, AccountRecoveryPort,
+        SocialAccountPort {
 
     static final String ACTIVE = "ACTIVE";
     static final String DISABLED = "DISABLED";
@@ -159,6 +162,41 @@ public class JdbcBuyerAccountStore
         );
         if (updated == 0) {
             throw new BusinessException(AuthErrorCode.ACCOUNT_NOT_FOUND, "active account missing");
+        }
+    }
+
+    @Override
+    public Optional<String> findAccountUuid(SocialProvider provider, String providerUserId) {
+        return jdbcTemplate.query(
+                "SELECT account_uuid FROM social_accounts WHERE provider = ? AND provider_user_id = ?",
+                (rs, rowNum) -> rs.getString("account_uuid"),
+                provider.name(),
+                providerUserId
+        ).stream().findFirst();
+    }
+
+    @Override
+    public Optional<SocialProvider> findSignUpProvider(String accountUuid) {
+        return jdbcTemplate.query(
+                "SELECT provider FROM social_accounts WHERE account_uuid = ? AND signed_up = TRUE",
+                (rs, rowNum) -> SocialProvider.valueOf(rs.getString("provider")),
+                accountUuid
+        ).stream().findFirst();
+    }
+
+    @Override
+    public void link(SocialProvider provider, String providerUserId, String accountUuid, boolean signedUp) {
+        try {
+            jdbcTemplate.update(
+                    "INSERT INTO social_accounts (provider, provider_user_id, account_uuid, signed_up, created_at) VALUES (?, ?, ?, ?, ?)",
+                    provider.name(),
+                    providerUserId,
+                    accountUuid,
+                    signedUp,
+                    Timestamp.from(Instant.now())
+            );
+        } catch (DuplicateKeyException exception) {
+            // 같은 제공자 계정을 다른 요청이 먼저 연결했다. 기존 연결을 그대로 둔다.
         }
     }
 

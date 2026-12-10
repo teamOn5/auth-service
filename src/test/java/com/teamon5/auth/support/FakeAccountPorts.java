@@ -5,9 +5,11 @@ import com.teamon5.auth.application.port.out.AccountCredentialPort;
 import com.teamon5.auth.application.port.out.AccountRecoveryPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
+import com.teamon5.auth.application.port.out.SocialAccountPort;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.AccountSnapshot;
+import com.teamon5.auth.domain.model.SocialProvider;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -16,12 +18,15 @@ import java.util.UUID;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 public class FakeAccountPorts
-        implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort, AccountRecoveryPort {
+        implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort, AccountRecoveryPort,
+        SocialAccountPort {
 
     public static final String ACCOUNT_ID = "11111111-1111-1111-1111-111111111111";
     public static final Instant JOINED_AT = Instant.parse("2026-12-01T00:00:00Z");
 
     private final Map<String, Registered> buyers = new HashMap<>();
+    private final Map<String, String> socialLinks = new HashMap<>();
+    private final Map<String, SocialProvider> socialSignUps = new HashMap<>();
     private String password = "secret-1";
     private String status = "ACTIVE";
     private AccountRole role = AccountRole.MEMBER;
@@ -31,6 +36,8 @@ public class FakeAccountPorts
 
     public void reset() {
         buyers.clear();
+        socialLinks.clear();
+        socialSignUps.clear();
         password = "secret-1";
         status = "ACTIVE";
         role = AccountRole.MEMBER;
@@ -198,6 +205,32 @@ public class FakeAccountPorts
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.ACCOUNT_NOT_FOUND, "active account missing"));
         Registered row = buyers.get(loginId);
         buyers.put(loginId, new Registered(row.accountUuid, rawPassword, row.status, row.email, row.role));
+    }
+
+    public int accountCount() {
+        return buyers.size();
+    }
+
+    @Override
+    public synchronized Optional<String> findAccountUuid(SocialProvider provider, String providerUserId) {
+        assertOutsideTransaction();
+        return Optional.ofNullable(socialLinks.get(provider + ":" + providerUserId));
+    }
+
+    @Override
+    public synchronized void link(
+            SocialProvider provider, String providerUserId, String accountUuid, boolean signedUp
+    ) {
+        assertOutsideTransaction();
+        if (socialLinks.putIfAbsent(provider + ":" + providerUserId, accountUuid) == null && signedUp) {
+            socialSignUps.put(accountUuid, provider);
+        }
+    }
+
+    @Override
+    public synchronized Optional<SocialProvider> findSignUpProvider(String accountUuid) {
+        assertOutsideTransaction();
+        return Optional.ofNullable(socialSignUps.get(accountUuid));
     }
 
     private static void assertOutsideTransaction() {

@@ -54,7 +54,8 @@ public class SecurityConfig {
                                 "/api/v1/auth/find-id",
                                 "/api/v1/auth/password-reset/email-code",
                                 "/api/v1/auth/password-reset/email-code/verify",
-                                "/api/v1/auth/password-reset").permitAll()
+                                "/api/v1/auth/password-reset",
+                                "/api/v1/auth/oauth/*").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(
                                 "/v3/api-docs",

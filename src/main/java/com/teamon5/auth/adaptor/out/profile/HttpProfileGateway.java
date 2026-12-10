@@ -3,6 +3,7 @@ package com.teamon5.auth.adaptor.out.profile;
 import com.msa.common.core.error.BusinessException;
 import com.teamon5.auth.application.port.out.ProfileProvisionPort;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
@@ -19,16 +20,19 @@ public class HttpProfileGateway implements ProfileProvisionPort {
 
     @Override
     public void open(BuyerProfile profile) {
+        Map<String, String> body = new LinkedHashMap<>();
+        body.put("accountUuid", profile.accountUuid());
+        body.put("nickname", profile.nickname());
+        body.put("displayName", profile.displayName());
+        // 소셜 자동 가입은 연락처가 없다.
+        if (profile.contact() != null) {
+            body.put("contact", profile.contact());
+        }
         try {
             restClient.post()
                     .uri("/internal/profiles")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of(
-                            "accountUuid", profile.accountUuid(),
-                            "nickname", profile.nickname(),
-                            "displayName", profile.displayName(),
-                            "contact", profile.contact()
-                    ))
+                    .body(body)
                     .retrieve()
                     .toBodilessEntity();
         } catch (RestClientResponseException exception) {

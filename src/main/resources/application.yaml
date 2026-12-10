@@ -60,6 +60,16 @@ auth:
     signup-token-ttl: 15m
     resend-cooldown: 60s
     max-attempts: 5
+  oauth:
+    # 비어 있는 제공자는 503(AUTH5030). redirect-uri 는 프론트가 인가 코드를 받는 주소와 같아야 한다.
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+      redirect-uri: ${GOOGLE_REDIRECT_URI:}
+    kakao:
+      client-id: ${KAKAO_CLIENT_ID:}
+      client-secret: ${KAKAO_CLIENT_SECRET:}
+      redirect-uri: ${KAKAO_REDIRECT_URI:}
   account-service:
     base-url: ${ACCOUNT_SERVICE_BASE_URL:}
   profile-service:

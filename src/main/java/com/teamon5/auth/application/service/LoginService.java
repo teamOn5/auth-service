@@ -42,6 +42,11 @@ public class LoginService implements LoginUseCase {
         }
         AccountSnapshot account = accountCredentialPort.verify(command.loginId(), command.rawPassword())
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.INVALID_CREDENTIALS, "credential rejected"));
+        return openSession(account);
+    }
+
+    /** 본인 확인(비밀번호, 소셜 로그인)을 마친 계정의 세션을 연다. */
+    Result openSession(AccountSnapshot account) {
         if (!account.allowsLogin()) {
             throw new BusinessException(AuthErrorCode.ACCOUNT_NOT_ACTIVE, account.status());
         }

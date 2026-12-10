@@ -1,5 +1,6 @@
 package com.teamon5.auth;
 
+import com.teamon5.auth.adaptor.out.oauth.OAuthProperties;
 import com.teamon5.auth.application.service.JwtProperties;
 import com.teamon5.auth.application.service.VerificationProperties;
 import java.time.Clock;
@@ -11,7 +12,7 @@ import org.springframework.context.annotation.Bean;
 
 @SpringBootApplication
 @EnableDiscoveryClient
-@EnableConfigurationProperties({JwtProperties.class, VerificationProperties.class})
+@EnableConfigurationProperties({JwtProperties.class, VerificationProperties.class, OAuthProperties.class})
 public class AuthServiceApplication {
 
     public static void main(String[] args) {

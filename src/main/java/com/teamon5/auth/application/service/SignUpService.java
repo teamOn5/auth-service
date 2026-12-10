@@ -26,6 +26,7 @@ public class SignUpService implements SignUpUseCase {
     private final ProfileProvisionPort profileProvisionPort;
     private final LoginUseCase loginUseCase;
     private final SignUpVerificationWriter verificationWriter;
+    private final SocialAccountGuard socialAccountGuard;
     private final Clock clock;
 
     public SignUpService(
@@ -33,12 +34,14 @@ public class SignUpService implements SignUpUseCase {
             ProfileProvisionPort profileProvisionPort,
             LoginUseCase loginUseCase,
             SignUpVerificationWriter verificationWriter,
+            SocialAccountGuard socialAccountGuard,
             Clock clock
     ) {
         this.accountRegistrationPort = accountRegistrationPort;
         this.profileProvisionPort = profileProvisionPort;
         this.loginUseCase = loginUseCase;
         this.verificationWriter = verificationWriter;
+        this.socialAccountGuard = socialAccountGuard;
         this.clock = clock;
     }
 
@@ -49,6 +52,7 @@ public class SignUpService implements SignUpUseCase {
         String email = EmailVerificationCodes.normalizeEmail(command.email());
         // 토큰을 소모하기 전에 막는다. 동시 가입은 계정 저장소의 유니크 제약이 막는다.
         if (accountRegistrationPort.emailRegistered(email)) {
+            socialAccountGuard.rejectSocialSignUp(email);
             throw new BusinessException(AuthErrorCode.DUPLICATE_EMAIL, "email in use");
         }
         // 인증된 이메일의 토큰을 먼저 소모해 같은 토큰으로 두 번 가입하지 못하게 한다.
