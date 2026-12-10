@@ -2,6 +2,7 @@ package com.teamon5.auth.adaptor.out.account;
 
 import com.msa.common.core.error.BusinessException;
 import com.teamon5.auth.application.port.out.AccountCredentialPort;
+import com.teamon5.auth.application.port.out.AccountRecoveryPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort.BuyerRegistration;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
@@ -21,7 +22,8 @@ import org.springframework.web.client.RestClientResponseException;
 
 @Component
 @ConditionalOnExpression("'${auth.account-service.base-url:}'.length() > 0")
-public class HttpAccountGateway implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort {
+public class HttpAccountGateway
+        implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort, AccountRecoveryPort {
 
     private final RestClient restClient;
     private final boolean configured;
@@ -148,6 +150,26 @@ public class HttpAccountGateway implements AccountCredentialPort, AccountStatusP
         if (!configured) {
             throw new BusinessException(AuthErrorCode.ACCOUNT_SERVICE_UNAVAILABLE, "account service base url is blank");
         }
+    }
+
+    // 외부 계정 서비스에는 아이디 찾기·비밀번호 변경 API 가 정해져 있지 않다. 호출하지 않고 실패로 알린다.
+    @Override
+    public Optional<RecoverableAccount> findActiveByEmail(String email) {
+        throw recoveryUnsupported();
+    }
+
+    @Override
+    public boolean passwordMatches(String accountUuid, String rawPassword) {
+        throw recoveryUnsupported();
+    }
+
+    @Override
+    public void changePassword(String accountUuid, String rawPassword) {
+        throw recoveryUnsupported();
+    }
+
+    private static BusinessException recoveryUnsupported() {
+        return new BusinessException(AuthErrorCode.ACCOUNT_SERVICE_UNAVAILABLE, "account recovery not supported");
     }
 
     private static Optional<AccountSnapshot> snapshot(AccountStatusBody body) {

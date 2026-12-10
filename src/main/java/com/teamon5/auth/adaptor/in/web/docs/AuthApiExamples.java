@@ -106,4 +106,40 @@ final class AuthApiExamples {
 
     private AuthApiExamples() {
     }
+
+    static final String RECOVERY_EMAIL_CODE = """
+            { "email": "buyer@example.com" }
+            """;
+
+    static final String RECOVERY_EMAIL_UNKNOWN = """
+            { "email": "nobody@example.com" }
+            """;
+
+    static final String RECOVERY_EMAIL_VERIFY = """
+            { "email": "buyer@example.com", "code": "123456" }
+            """;
+
+    static final String PASSWORD_RESET = """
+            {
+              "email": "buyer@example.com",
+              "resetToken": "코드 확인 응답의 resetToken",
+              "newPassword": "NewSecret12!"
+            }
+            """;
+
+    static final String PASSWORD_RESET_WEAK = """
+            {
+              "email": "buyer@example.com",
+              "resetToken": "코드 확인 응답의 resetToken",
+              "newPassword": "short"
+            }
+            """;
+
+    static final String PASSWORD_CHANGE = """
+            { "currentPassword": "Secret12!", "newPassword": "NewSecret12!" }
+            """;
+
+    static final String PASSWORD_CHANGE_WRONG_CURRENT = """
+            { "currentPassword": "Wrong12!!", "newPassword": "NewSecret12!" }
+            """;
 }

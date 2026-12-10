@@ -2,20 +2,24 @@ package com.teamon5.auth.support;
 
 import com.msa.common.core.error.BusinessException;
 import com.teamon5.auth.application.port.out.AccountCredentialPort;
+import com.teamon5.auth.application.port.out.AccountRecoveryPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.AccountSnapshot;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort {
+public class FakeAccountPorts
+        implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort, AccountRecoveryPort {
 
     public static final String ACCOUNT_ID = "11111111-1111-1111-1111-111111111111";
+    public static final Instant JOINED_AT = Instant.parse("2026-12-01T00:00:00Z");
 
     private final Map<String, Registered> buyers = new HashMap<>();
     private String password = "secret-1";
@@ -155,6 +159,45 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
             return Optional.empty();
         }
         return Optional.of(new AccountSnapshot(ACCOUNT_ID, status, role));
+    }
+
+    @Override
+    public Optional<RecoverableAccount> findActiveByEmail(String email) {
+        assertOutsideTransaction();
+        return buyers.entrySet().stream()
+                .filter(entry -> "ACTIVE".equals(entry.getValue().status))
+                .filter(entry -> entry.getValue().email.equalsIgnoreCase(email.trim()))
+                .map(entry -> new RecoverableAccount(entry.getValue().accountUuid, entry.getKey(), JOINED_AT))
+                .findFirst();
+    }
+
+    @Override
+    public boolean passwordMatches(String accountUuid, String rawPassword) {
+        assertOutsideTransaction();
+        if (ACCOUNT_ID.equals(accountUuid)) {
+            return present && "ACTIVE".equals(status) && password.equals(rawPassword);
+        }
+        return buyers.values().stream()
+                .anyMatch(row -> row.accountUuid.equals(accountUuid)
+                        && "ACTIVE".equals(row.status)
+                        && row.password.equals(rawPassword));
+    }
+
+    @Override
+    public synchronized void changePassword(String accountUuid, String rawPassword) {
+        assertOutsideTransaction();
+        if (ACCOUNT_ID.equals(accountUuid) && present && "ACTIVE".equals(status)) {
+            password = rawPassword;
+            return;
+        }
+        String loginId = buyers.entrySet().stream()
+                .filter(entry -> entry.getValue().accountUuid.equals(accountUuid))
+                .filter(entry -> "ACTIVE".equals(entry.getValue().status))
+                .map(Map.Entry::getKey)
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(AuthErrorCode.ACCOUNT_NOT_FOUND, "active account missing"));
+        Registered row = buyers.get(loginId);
+        buyers.put(loginId, new Registered(row.accountUuid, rawPassword, row.status, row.email, row.role));
     }
 
     private static void assertOutsideTransaction() {

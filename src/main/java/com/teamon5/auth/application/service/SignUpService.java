@@ -11,6 +11,7 @@ import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.AccountSnapshot;
 import com.teamon5.auth.domain.model.Digests;
+import com.teamon5.auth.domain.model.OtpPurpose;
 import com.teamon5.auth.domain.model.SignUpPolicy;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -45,14 +46,14 @@ public class SignUpService implements SignUpUseCase {
     public Result signUp(Command command) {
         validate(command);
         AccountRole role = signUpRole(command.role());
-        String email = SignUpEmailVerificationService.normalizeEmail(command.email());
+        String email = EmailVerificationCodes.normalizeEmail(command.email());
         // 토큰을 소모하기 전에 막는다. 동시 가입은 계정 저장소의 유니크 제약이 막는다.
         if (accountRegistrationPort.emailRegistered(email)) {
             throw new BusinessException(AuthErrorCode.DUPLICATE_EMAIL, "email in use");
         }
         // 인증된 이메일의 토큰을 먼저 소모해 같은 토큰으로 두 번 가입하지 못하게 한다.
         String verificationId = verificationWriter.consume(
-                Digests.sha256(command.emailVerificationToken().trim()), email, Instant.now(clock)
+                Digests.sha256(command.emailVerificationToken().trim()), email, OtpPurpose.SIGN_UP, Instant.now(clock)
         );
         AccountSnapshot account;
         try {

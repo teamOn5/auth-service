@@ -3,8 +3,14 @@ package com.teamon5.auth.adaptor.in.web;
 import com.msa.common.web.response.ApiResponse;
 import com.msa.common.web.response.ApiResponses;
 import com.teamon5.auth.adaptor.in.web.docs.AuthControllerDocs;
+import com.teamon5.auth.adaptor.in.web.dto.AccountEmailCodeRequest;
+import com.teamon5.auth.adaptor.in.web.dto.AccountEmailVerifyRequest;
+import com.teamon5.auth.adaptor.in.web.dto.ChangePasswordRequest;
+import com.teamon5.auth.adaptor.in.web.dto.FindLoginIdResponse;
 import com.teamon5.auth.adaptor.in.web.dto.IssueOtpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.LoginRequest;
+import com.teamon5.auth.adaptor.in.web.dto.PasswordResetRequest;
+import com.teamon5.auth.adaptor.in.web.dto.PasswordResetVerifyResponse;
 import com.teamon5.auth.adaptor.in.web.dto.RefreshRequest;
 import com.teamon5.auth.adaptor.in.web.dto.SignUpEmailCodeRequest;
 import com.teamon5.auth.adaptor.in.web.dto.SignUpEmailCodeResponse;
@@ -15,6 +21,8 @@ import com.teamon5.auth.adaptor.in.web.dto.SignUpResponse;
 import com.teamon5.auth.adaptor.in.web.dto.TokenResponse;
 import com.teamon5.auth.adaptor.in.web.dto.VerifyOtpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.VerifyOtpResponse;
+import com.teamon5.auth.application.port.in.AccountRecoveryUseCase;
+import com.teamon5.auth.application.port.in.ChangePasswordUseCase;
 import com.teamon5.auth.application.port.in.IssueOtpUseCase;
 import com.teamon5.auth.application.port.in.LoginUseCase;
 import com.teamon5.auth.application.port.in.LogoutUseCase;
@@ -25,6 +33,7 @@ import com.teamon5.auth.application.port.in.VerifyOtpUseCase;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -42,6 +51,8 @@ public class AuthController implements AuthControllerDocs {
     private final IssueOtpUseCase issueOtpUseCase;
     private final VerifyOtpUseCase verifyOtpUseCase;
     private final SignUpEmailVerificationUseCase signUpEmailVerificationUseCase;
+    private final AccountRecoveryUseCase accountRecoveryUseCase;
+    private final ChangePasswordUseCase changePasswordUseCase;
 
     public AuthController(
             SignUpUseCase signUpUseCase,
@@ -50,7 +61,9 @@ public class AuthController implements AuthControllerDocs {
             LogoutUseCase logoutUseCase,
             IssueOtpUseCase issueOtpUseCase,
             VerifyOtpUseCase verifyOtpUseCase,
-            SignUpEmailVerificationUseCase signUpEmailVerificationUseCase
+            SignUpEmailVerificationUseCase signUpEmailVerificationUseCase,
+            AccountRecoveryUseCase accountRecoveryUseCase,
+            ChangePasswordUseCase changePasswordUseCase
     ) {
         this.signUpUseCase = signUpUseCase;
         this.loginUseCase = loginUseCase;
@@ -59,6 +72,8 @@ public class AuthController implements AuthControllerDocs {
         this.issueOtpUseCase = issueOtpUseCase;
         this.verifyOtpUseCase = verifyOtpUseCase;
         this.signUpEmailVerificationUseCase = signUpEmailVerificationUseCase;
+        this.accountRecoveryUseCase = accountRecoveryUseCase;
+        this.changePasswordUseCase = changePasswordUseCase;
     }
 
     @Override
@@ -146,6 +161,64 @@ public class AuthController implements AuthControllerDocs {
                 request.accountUuid(), request.email(), request.purpose(), request.code()
         ));
         return ApiResponses.ok(new VerifyOtpResponse(result.accountUuid(), result.purpose()));
+    }
+
+    @Override
+    @PostMapping(value = "/find-id/email-code", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<SignUpEmailCodeResponse>> requestFindIdCode(
+            @Valid @RequestBody AccountEmailCodeRequest request
+    ) {
+        return ApiResponses.ok(codeResponse(accountRecoveryUseCase.requestFindIdCode(request.email())));
+    }
+
+    @Override
+    @PostMapping(value = "/find-id", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<FindLoginIdResponse>> findLoginId(
+            @Valid @RequestBody AccountEmailVerifyRequest request
+    ) {
+        AccountRecoveryUseCase.FoundLoginId found = accountRecoveryUseCase.findLoginId(request.email(), request.code());
+        return ApiResponses.ok(new FindLoginIdResponse(found.maskedLoginId(), found.joinedAt()));
+    }
+
+    @Override
+    @PostMapping(value = "/password-reset/email-code", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<SignUpEmailCodeResponse>> requestPasswordResetCode(
+            @Valid @RequestBody AccountEmailCodeRequest request
+    ) {
+        return ApiResponses.ok(codeResponse(accountRecoveryUseCase.requestPasswordResetCode(request.email())));
+    }
+
+    @Override
+    @PostMapping(value = "/password-reset/email-code/verify", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<PasswordResetVerifyResponse>> verifyPasswordResetCode(
+            @Valid @RequestBody AccountEmailVerifyRequest request
+    ) {
+        AccountRecoveryUseCase.ResetVerified verified =
+                accountRecoveryUseCase.verifyPasswordResetCode(request.email(), request.code());
+        return ApiResponses.ok(new PasswordResetVerifyResponse(verified.resetToken(), verified.expiresInSeconds()));
+    }
+
+    @Override
+    @PostMapping(value = "/password-reset", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<Void>> resetPassword(@Valid @RequestBody PasswordResetRequest request) {
+        accountRecoveryUseCase.resetPassword(request.email(), request.resetToken(), request.newPassword());
+        return ApiResponses.ok();
+    }
+
+    @Override
+    @PatchMapping(value = "/password", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<Void>> changePassword(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @Valid @RequestBody ChangePasswordRequest request
+    ) {
+        changePasswordUseCase.change(new ChangePasswordUseCase.Command(
+                bearer(authorization), request.currentPassword(), request.newPassword()
+        ));
+        return ApiResponses.ok();
+    }
+
+    private static SignUpEmailCodeResponse codeResponse(AccountRecoveryUseCase.CodeIssued issued) {
+        return new SignUpEmailCodeResponse(issued.expiresInSeconds(), issued.resendAfterSeconds());
     }
 
     private static String bearer(String authorization) {

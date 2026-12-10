@@ -1,5 +1,6 @@
 package com.teamon5.auth.adaptor.out.persistence;
 
+import com.teamon5.auth.domain.model.OtpPurpose;
 import com.teamon5.auth.domain.model.SignUpEmailVerification;
 import com.teamon5.auth.domain.model.SignUpEmailVerificationStatus;
 import jakarta.persistence.Column;
@@ -20,6 +21,10 @@ public class SignUpEmailVerificationEntity {
 
     @Column(name = "email", nullable = false, length = 254)
     private String email;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "purpose", nullable = false, length = 20)
+    private OtpPurpose purpose;
 
     @Column(name = "code_hash", nullable = false, length = 64)
     private String codeHash;
@@ -56,6 +61,7 @@ public class SignUpEmailVerificationEntity {
         SignUpEmailVerificationEntity entity = new SignUpEmailVerificationEntity();
         entity.id = v.id();
         entity.email = v.email();
+        entity.purpose = v.purpose();
         entity.codeHash = v.codeHash();
         entity.status = v.status();
         entity.failedAttempts = v.failedAttempts();
@@ -70,7 +76,7 @@ public class SignUpEmailVerificationEntity {
 
     SignUpEmailVerification toDomain() {
         return new SignUpEmailVerification(
-                id, email, codeHash, status, failedAttempts, codeExpiresAt,
+                id, email, purpose, codeHash, status, failedAttempts, codeExpiresAt,
                 tokenHash, tokenExpiresAt, createdAt, verifiedAt, consumedAt
         );
     }

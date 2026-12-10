@@ -1,5 +1,6 @@
 package com.teamon5.auth.adaptor.out.persistence;
 
+import com.teamon5.auth.domain.model.OtpPurpose;
 import com.teamon5.auth.domain.model.SignUpEmailVerificationStatus;
 import java.time.Instant;
 import java.util.List;
@@ -11,15 +12,19 @@ import org.springframework.data.repository.query.Param;
 
 public interface SignUpEmailVerificationJpaRepository extends JpaRepository<SignUpEmailVerificationEntity, String> {
 
-    Optional<SignUpEmailVerificationEntity> findFirstByEmailOrderByCreatedAtDesc(String email);
+    Optional<SignUpEmailVerificationEntity> findFirstByEmailAndPurposeOrderByCreatedAtDesc(
+            String email, OtpPurpose purpose
+    );
 
-    Optional<SignUpEmailVerificationEntity> findFirstByEmailAndStatusOrderByCreatedAtDesc(
-            String email, SignUpEmailVerificationStatus status
+    Optional<SignUpEmailVerificationEntity> findFirstByEmailAndPurposeAndStatusOrderByCreatedAtDesc(
+            String email, OtpPurpose purpose, SignUpEmailVerificationStatus status
     );
 
     Optional<SignUpEmailVerificationEntity> findByTokenHash(String tokenHash);
 
-    List<SignUpEmailVerificationEntity> findByEmailAndStatus(String email, SignUpEmailVerificationStatus status);
+    List<SignUpEmailVerificationEntity> findByEmailAndPurposeAndStatus(
+            String email, OtpPurpose purpose, SignUpEmailVerificationStatus status
+    );
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""

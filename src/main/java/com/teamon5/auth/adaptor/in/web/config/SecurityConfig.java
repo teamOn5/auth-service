@@ -49,7 +49,12 @@ public class SecurityConfig {
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/otp",
-                                "/api/v1/auth/otp/verify").permitAll()
+                                "/api/v1/auth/otp/verify",
+                                "/api/v1/auth/find-id/email-code",
+                                "/api/v1/auth/find-id",
+                                "/api/v1/auth/password-reset/email-code",
+                                "/api/v1/auth/password-reset/email-code/verify",
+                                "/api/v1/auth/password-reset").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(
                                 "/v3/api-docs",

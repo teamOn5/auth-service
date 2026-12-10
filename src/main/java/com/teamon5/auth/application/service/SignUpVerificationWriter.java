@@ -3,6 +3,7 @@ package com.teamon5.auth.application.service;
 import com.msa.common.core.error.BusinessException;
 import com.teamon5.auth.application.port.out.SignUpVerificationStore;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
+import com.teamon5.auth.domain.model.OtpPurpose;
 import com.teamon5.auth.domain.model.SignUpEmailVerification;
 import com.teamon5.auth.domain.model.SignUpEmailVerificationStatus;
 import java.time.Instant;
@@ -10,7 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 가입 이메일 인증의 쓰기 트랜잭션. 메일 발송은 트랜잭션 밖에서 한다. */
+/** 이메일 인증(가입·아이디 찾기·비밀번호 재설정)의 쓰기 트랜잭션. 메일 발송은 트랜잭션 밖에서 한다. */
 @Service
 public class SignUpVerificationWriter {
 
@@ -25,19 +26,19 @@ public class SignUpVerificationWriter {
     @Transactional
     public SignUpEmailVerification issue(SignUpEmailVerification verification) {
         Instant now = verification.createdAt();
-        store.findLatest(verification.email())
+        store.findLatest(verification.email(), verification.purpose())
                 .filter(latest -> latest.createdAt().plus(properties.resendCooldown()).isAfter(now))
                 .ifPresent(latest -> {
                     throw new BusinessException(AuthErrorCode.OTP_RESEND_TOO_SOON, "signup code cooldown");
                 });
-        store.cancelPending(verification.email(), now);
+        store.cancelPending(verification.email(), verification.purpose(), now);
         store.save(verification);
         return verification;
     }
 
     @Transactional(noRollbackFor = BusinessException.class)
-    public void verify(String email, String codeHash, String tokenHash, Instant now) {
-        SignUpEmailVerification pending = store.findLatestPending(email)
+    public void verify(String email, OtpPurpose purpose, String codeHash, String tokenHash, Instant now) {
+        SignUpEmailVerification pending = store.findLatestPending(email, purpose)
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.OTP_NOT_FOUND, "signup code missing"));
         if (pending.codeExpired(now)) {
             store.cancel(pending.id(), now);
@@ -55,10 +56,11 @@ public class SignUpVerificationWriter {
     }
 
     @Transactional
-    public String consume(String tokenHash, String email, Instant now) {
+    public String consume(String tokenHash, String email, OtpPurpose purpose, Instant now) {
         SignUpEmailVerification verification = store.findByTokenHash(tokenHash)
                 .filter(found -> found.status() == SignUpEmailVerificationStatus.VERIFIED)
                 .filter(found -> found.email().equals(email))
+                .filter(found -> found.purpose() == purpose)
                 .filter(found -> !found.tokenExpired(now))
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.EMAIL_NOT_VERIFIED, "signup token invalid"));
         if (!store.consume(verification.id(), now)) {
