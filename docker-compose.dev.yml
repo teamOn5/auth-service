@@ -24,6 +24,8 @@ services:
       - REDIS_HOST=${REDIS_HOST:-redis}
       - REDIS_PORT=${REDIS_PORT:-6379}
       - REDIS_PASSWORD=${REDIS_PASSWORD:-redis1234}
+      # 서비스 간 호출 서명 키 (dev 게이트웨이와 같은 값). 비면 서명하지 않는다.
+      - INTERNAL_TOKEN_SECRET=${INTERNAL_TOKEN_SECRET:-}
       # 가입 이메일 인증 코드 발송. 값은 deploy-dev 워크플로가 레포 시크릿에서 넘긴다.
       - SPRING_MAIL_HOST=${SPRING_MAIL_HOST:-}
       - SPRING_MAIL_PORT=${SPRING_MAIL_PORT:-587}
