@@ -2,6 +2,7 @@ package com.teamon5.auth.adaptor.out.identity;
 
 import com.msa.common.core.error.BusinessException;
 import com.teamon5.auth.application.port.out.AccountCredentialPort;
+import com.teamon5.auth.application.port.out.AccountRecoveryPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
@@ -17,7 +18,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-public class JdbcBuyerAccountStore implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort {
+public class JdbcBuyerAccountStore
+        implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort, AccountRecoveryPort {
 
     static final String ACTIVE = "ACTIVE";
     static final String DISABLED = "DISABLED";
@@ -121,6 +123,43 @@ public class JdbcBuyerAccountStore implements AccountCredentialPort, AccountStat
                 ),
                 accountUuid
         ).stream().findFirst();
+    }
+
+    @Override
+    public Optional<RecoverableAccount> findActiveByEmail(String email) {
+        return jdbcTemplate.query(
+                "SELECT account_uuid, login_id, created_at FROM buyer_accounts WHERE active_email = LOWER(?)",
+                (rs, rowNum) -> new RecoverableAccount(
+                        rs.getString("account_uuid"),
+                        rs.getString("login_id"),
+                        rs.getTimestamp("created_at").toInstant()
+                ),
+                email.trim()
+        ).stream().findFirst();
+    }
+
+    @Override
+    public boolean passwordMatches(String accountUuid, String rawPassword) {
+        return jdbcTemplate.query(
+                "SELECT password_hash FROM buyer_accounts WHERE account_uuid = ? AND status = ?",
+                (rs, rowNum) -> rs.getString("password_hash"),
+                accountUuid,
+                ACTIVE
+        ).stream().findFirst().filter(hash -> passwordEncoder.matches(rawPassword, hash)).isPresent();
+    }
+
+    @Override
+    public void changePassword(String accountUuid, String rawPassword) {
+        int updated = jdbcTemplate.update(
+                "UPDATE buyer_accounts SET password_hash = ?, updated_at = ? WHERE account_uuid = ? AND status = ?",
+                passwordEncoder.encode(rawPassword),
+                Timestamp.from(Instant.now()),
+                accountUuid,
+                ACTIVE
+        );
+        if (updated == 0) {
+            throw new BusinessException(AuthErrorCode.ACCOUNT_NOT_FOUND, "active account missing");
+        }
     }
 
     private Optional<BuyerRow> findByLoginId(String loginId) {

@@ -1,8 +1,14 @@
 package com.teamon5.auth.adaptor.in.web.docs;
 
 import com.msa.common.web.response.ApiResponse;
+import com.teamon5.auth.adaptor.in.web.dto.AccountEmailCodeRequest;
+import com.teamon5.auth.adaptor.in.web.dto.AccountEmailVerifyRequest;
+import com.teamon5.auth.adaptor.in.web.dto.ChangePasswordRequest;
+import com.teamon5.auth.adaptor.in.web.dto.FindLoginIdResponse;
 import com.teamon5.auth.adaptor.in.web.dto.IssueOtpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.LoginRequest;
+import com.teamon5.auth.adaptor.in.web.dto.PasswordResetRequest;
+import com.teamon5.auth.adaptor.in.web.dto.PasswordResetVerifyResponse;
 import com.teamon5.auth.adaptor.in.web.dto.RefreshRequest;
 import com.teamon5.auth.adaptor.in.web.dto.SignUpEmailCodeRequest;
 import com.teamon5.auth.adaptor.in.web.dto.SignUpEmailCodeResponse;
@@ -26,7 +32,8 @@ import org.springframework.http.ResponseEntity;
 
 @SecurityScheme(name = AuthApiExamples.BEARER, type = SecuritySchemeType.HTTP, scheme = "bearer",
         bearerFormat = "JWT", description = "로그인·가입 응답의 accessToken (Bearer 없이 토큰만 넣는다)")
-@Tag(name = "인증", description = "회원가입(이메일 인증 → 가입), 로그인, 토큰 재발급, 로그아웃, OTP API."
+@Tag(name = "인증", description = "회원가입(이메일 인증 → 가입), 로그인, 토큰 재발급, 로그아웃, OTP,"
+        + " 아이디 찾기, 비밀번호 재설정·변경 API."
         + " 입력 오류는 400 COMMON4000이고 errors[{field, reason}]에 어긴 항목이 모두 담긴다.")
 public interface AuthControllerDocs {
 
@@ -191,4 +198,129 @@ public interface AuthControllerDocs {
                     @ExampleObject(name = "로그인 OTP 확인 (code를 메일의 값으로 바꾼다)",
                             value = AuthApiExamples.OTP_VERIFY_LOGIN)))
             VerifyOtpRequest request);
+
+    @Operation(summary = "아이디 찾기 ① 인증 코드 요청",
+            description = "가입할 때 쓴 이메일로 숫자 6자리 코드를 보낸다. 코드 유효 시간·재요청 대기 시간은 가입 인증과 같다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+                    description = "발송 완료. expiresInSeconds 코드 유효 시간, resendAfterSeconds 재요청 대기 시간"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "이메일 형식 오류(COMMON4000, AUTH4000)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "이 이메일로 가입된 계정 없음(AUTH4041)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429",
+                    description = "재요청 대기 시간 전(AUTH4290)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
+                    description = "메일 발송 실패(AUTH5021)")
+    })
+    ResponseEntity<ApiResponse<SignUpEmailCodeResponse>> requestFindIdCode(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = {
+                    @ExampleObject(name = "코드 요청 (200)", value = AuthApiExamples.RECOVERY_EMAIL_CODE),
+                    @ExampleObject(name = "가입되지 않은 이메일 (404 AUTH4041)",
+                            value = AuthApiExamples.RECOVERY_EMAIL_UNKNOWN)}))
+            AccountEmailCodeRequest request);
+
+    @Operation(summary = "아이디 찾기 ② 코드 확인 후 아이디 조회",
+            description = "메일로 받은 코드를 확인하고 마스킹한 로그인 아이디와 가입 시각을 준다."
+                    + " 아이디는 앞쪽 절반(최소 2자)만 보인다. 확인한 코드는 다시 쓸 수 없다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+                    description = "조회 완료. maskedLoginId, joinedAt"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "형식 오류(COMMON4000), 코드 불일치(AUTH4001), 코드 만료(AUTH4002)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "코드를 요청한 적 없음(AUTH4040), 계정 없음(AUTH4041)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429",
+                    description = "시도 횟수 초과, 코드를 다시 받아야 함(AUTH4291)")
+    })
+    ResponseEntity<ApiResponse<FindLoginIdResponse>> findLoginId(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples =
+                    @ExampleObject(name = "아이디 조회 (code를 메일의 값으로 바꾼다)",
+                            value = AuthApiExamples.RECOVERY_EMAIL_VERIFY)))
+            AccountEmailVerifyRequest request);
+
+    @Operation(summary = "비밀번호 재설정 ① 인증 코드 요청",
+            description = "로그인하지 않은 상태에서 비밀번호를 잊었을 때 쓴다. 가입할 때 쓴 이메일로 코드를 보낸다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+                    description = "발송 완료. expiresInSeconds 코드 유효 시간, resendAfterSeconds 재요청 대기 시간"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "이메일 형식 오류(COMMON4000, AUTH4000)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "이 이메일로 가입된 계정 없음(AUTH4041)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429",
+                    description = "재요청 대기 시간 전(AUTH4290)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
+                    description = "메일 발송 실패(AUTH5021)")
+    })
+    ResponseEntity<ApiResponse<SignUpEmailCodeResponse>> requestPasswordResetCode(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = {
+                    @ExampleObject(name = "코드 요청 (200)", value = AuthApiExamples.RECOVERY_EMAIL_CODE),
+                    @ExampleObject(name = "가입되지 않은 이메일 (404 AUTH4041)",
+                            value = AuthApiExamples.RECOVERY_EMAIL_UNKNOWN)}))
+            AccountEmailCodeRequest request);
+
+    @Operation(summary = "비밀번호 재설정 ② 인증 코드 확인",
+            description = "메일로 받은 코드를 확인하고 resetToken을 준다. 이 토큰을 15분 안에 ③ 재설정 요청에 넣는다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+                    description = "확인 완료. resetToken과 유효 시간(초)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "형식 오류(COMMON4000), 코드 불일치(AUTH4001), 코드 만료(AUTH4002)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "코드를 요청한 적 없는 이메일(AUTH4040)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429",
+                    description = "시도 횟수 초과, 코드를 다시 받아야 함(AUTH4291)")
+    })
+    ResponseEntity<ApiResponse<PasswordResetVerifyResponse>> verifyPasswordResetCode(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples =
+                    @ExampleObject(name = "코드 확인 (code를 메일의 값으로 바꾼다)",
+                            value = AuthApiExamples.RECOVERY_EMAIL_VERIFY)))
+            AccountEmailVerifyRequest request);
+
+    @Operation(summary = "비밀번호 재설정 ③ 새 비밀번호 저장",
+            description = "resetToken으로 새 비밀번호를 저장한다. 토큰은 한 번만 쓸 수 있다."
+                    + " 저장하면 이 계정의 모든 세션이 끊기므로 새 비밀번호로 다시 로그인한다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+                    description = "재설정 완료"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "비밀번호 규칙 위반(COMMON4000, errors에 항목별 안내),"
+                            + " 토큰이 없거나 만료·사용됨·다른 이메일(AUTH4003)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "계정 없음(AUTH4041)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
+                    description = "계정 서비스 호출 실패(AUTH5020)")
+    })
+    ResponseEntity<ApiResponse<Void>> resetPassword(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = {
+                    @ExampleObject(name = "재설정 (resetToken을 ② 응답 값으로 바꾼다)",
+                            value = AuthApiExamples.PASSWORD_RESET),
+                    @ExampleObject(name = "비밀번호 규칙 위반 (400 COMMON4000)",
+                            value = AuthApiExamples.PASSWORD_RESET_WEAK)}))
+            PasswordResetRequest request);
+
+    @Operation(summary = "비밀번호 변경",
+            description = "로그인한 상태에서 현재 비밀번호를 확인하고 새 비밀번호로 바꾼다."
+                    + " 이 요청을 보낸 세션만 남기고 다른 기기의 세션은 모두 끊는다."
+                    + " Swagger에서는 오른쪽 위 Authorize에 accessToken을 넣고 호출한다.",
+            security = @SecurityRequirement(name = AuthApiExamples.BEARER))
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+                    description = "변경 완료"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+                    description = "입력 오류·비밀번호 규칙 위반(COMMON4000), 현재 비밀번호 불일치(AUTH4004),"
+                            + " 새 비밀번호가 현재와 같음(AUTH4005)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+                    description = "토큰 없음·올바르지 않음(AUTH4011), 만료(AUTH4013), 이미 폐기됨(AUTH4014)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
+                    description = "계정 서비스 호출 실패(AUTH5020)")
+    })
+    ResponseEntity<ApiResponse<Void>> changePassword(
+            @Parameter(hidden = true) String authorization,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = {
+                    @ExampleObject(name = "변경 (가입 예시 계정)", value = AuthApiExamples.PASSWORD_CHANGE),
+                    @ExampleObject(name = "현재 비밀번호 불일치 (400 AUTH4004)",
+                            value = AuthApiExamples.PASSWORD_CHANGE_WRONG_CURRENT)}))
+            ChangePasswordRequest request);
 }

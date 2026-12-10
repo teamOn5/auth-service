@@ -12,6 +12,7 @@ import com.teamon5.auth.domain.model.OtpChallengeStatus;
 import com.teamon5.auth.domain.model.OtpPurpose;
 import com.teamon5.auth.domain.model.OutboxMessage;
 import com.teamon5.auth.domain.model.RefreshToken;
+import com.teamon5.auth.domain.model.SessionStatus;
 import com.teamon5.auth.domain.model.TokenStatus;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -62,6 +63,14 @@ public class InMemoryAuthDatabase implements SessionStore, RefreshTokenStore, Ot
         return sessions.values().stream()
                 .filter(session -> session.accessTokenId().equals(accessTokenId))
                 .findFirst();
+    }
+
+    @Override
+    public List<AuthSession> findActiveByAccountUuid(String accountUuid) {
+        return sessions.values().stream()
+                .filter(session -> session.accountUuid().equals(accountUuid))
+                .filter(session -> session.status() == SessionStatus.ACTIVE)
+                .toList();
     }
 
     @Override

@@ -3,6 +3,7 @@ package com.teamon5.auth.adaptor.out.persistence;
 import com.msa.common.core.error.BusinessException;
 import com.teamon5.auth.application.port.out.SignUpVerificationStore;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
+import com.teamon5.auth.domain.model.OtpPurpose;
 import com.teamon5.auth.domain.model.SignUpEmailVerification;
 import com.teamon5.auth.domain.model.SignUpEmailVerificationStatus;
 import java.time.Instant;
@@ -25,13 +26,15 @@ public class JpaSignUpVerificationStore implements SignUpVerificationStore {
     }
 
     @Override
-    public Optional<SignUpEmailVerification> findLatest(String email) {
-        return verifications.findFirstByEmailOrderByCreatedAtDesc(email).map(SignUpEmailVerificationEntity::toDomain);
+    public Optional<SignUpEmailVerification> findLatest(String email, OtpPurpose purpose) {
+        return verifications.findFirstByEmailAndPurposeOrderByCreatedAtDesc(email, purpose)
+                .map(SignUpEmailVerificationEntity::toDomain);
     }
 
     @Override
-    public Optional<SignUpEmailVerification> findLatestPending(String email) {
-        return verifications.findFirstByEmailAndStatusOrderByCreatedAtDesc(email, SignUpEmailVerificationStatus.PENDING)
+    public Optional<SignUpEmailVerification> findLatestPending(String email, OtpPurpose purpose) {
+        return verifications.findFirstByEmailAndPurposeAndStatusOrderByCreatedAtDesc(
+                        email, purpose, SignUpEmailVerificationStatus.PENDING)
                 .map(SignUpEmailVerificationEntity::toDomain);
     }
 
@@ -42,8 +45,8 @@ public class JpaSignUpVerificationStore implements SignUpVerificationStore {
 
     @Override
     @Transactional
-    public void cancelPending(String email, Instant cancelledAt) {
-        verifications.findByEmailAndStatus(email, SignUpEmailVerificationStatus.PENDING)
+    public void cancelPending(String email, OtpPurpose purpose, Instant cancelledAt) {
+        verifications.findByEmailAndPurposeAndStatus(email, purpose, SignUpEmailVerificationStatus.PENDING)
                 .forEach(SignUpEmailVerificationEntity::cancel);
     }
 

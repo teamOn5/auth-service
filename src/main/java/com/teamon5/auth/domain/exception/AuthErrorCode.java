@@ -8,6 +8,8 @@ public enum AuthErrorCode implements ErrorCode {
     OTP_INVALID(HttpStatus.BAD_REQUEST, "AUTH4001", "인증 코드가 올바르지 않습니다."),
     OTP_EXPIRED(HttpStatus.BAD_REQUEST, "AUTH4002", "인증 코드가 만료되었습니다."),
     EMAIL_NOT_VERIFIED(HttpStatus.BAD_REQUEST, "AUTH4003", "이메일 인증을 먼저 완료해 주세요."),
+    CURRENT_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "AUTH4004", "현재 비밀번호가 일치하지 않습니다."),
+    PASSWORD_UNCHANGED(HttpStatus.BAD_REQUEST, "AUTH4005", "새 비밀번호가 현재 비밀번호와 같습니다."),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "AUTH4010", "아이디 또는 비밀번호가 일치하지 않습니다."),
     INVALID_ACCESS_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH4011", "액세스 토큰이 올바르지 않습니다."),
     INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH4012", "리프레시 토큰이 올바르지 않습니다."),

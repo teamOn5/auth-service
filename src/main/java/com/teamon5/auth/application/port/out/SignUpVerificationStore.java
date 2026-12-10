@@ -1,5 +1,6 @@
 package com.teamon5.auth.application.port.out;
 
+import com.teamon5.auth.domain.model.OtpPurpose;
 import com.teamon5.auth.domain.model.SignUpEmailVerification;
 import java.time.Instant;
 import java.util.Optional;
@@ -8,13 +9,13 @@ public interface SignUpVerificationStore {
 
     void save(SignUpEmailVerification verification);
 
-    Optional<SignUpEmailVerification> findLatest(String email);
+    Optional<SignUpEmailVerification> findLatest(String email, OtpPurpose purpose);
 
-    Optional<SignUpEmailVerification> findLatestPending(String email);
+    Optional<SignUpEmailVerification> findLatestPending(String email, OtpPurpose purpose);
 
     Optional<SignUpEmailVerification> findByTokenHash(String tokenHash);
 
-    void cancelPending(String email, Instant cancelledAt);
+    void cancelPending(String email, OtpPurpose purpose, Instant cancelledAt);
 
     void cancel(String id, Instant cancelledAt);
 

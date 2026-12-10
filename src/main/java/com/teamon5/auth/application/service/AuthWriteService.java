@@ -188,6 +188,25 @@ public class AuthWriteService {
         return challenge.id();
     }
 
+    /**
+     * 비밀번호가 바뀐 계정의 세션을 끊는다. keepSessionId 가 있으면 그 세션(변경을 요청한 기기)만 남긴다.
+     * access 토큰은 커밋 뒤 블랙리스트에 남긴다. 폐기한 세션 수를 돌려준다.
+     */
+    @Transactional
+    public int revokeSessions(String accountUuid, String keepSessionId) {
+        Instant now = Instant.now(clock);
+        int revoked = 0;
+        for (AuthSession session : sessionStore.findActiveByAccountUuid(accountUuid)) {
+            if (session.id().equals(keepSessionId)) {
+                continue;
+            }
+            revokeSessionInThisTransaction(session.id(), accountUuid, now);
+            revokeAccessAfterCommit(session.accessTokenId());
+            revoked++;
+        }
+        return revoked;
+    }
+
     private void revokeSessionInThisTransaction(String sessionId, String accountUuid, Instant revokedAt) {
         sessionStore.revokeSession(sessionId, revokedAt);
         refreshTokenStore.revokeActiveBySessionId(sessionId, revokedAt);
