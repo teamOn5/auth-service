@@ -135,6 +135,15 @@ public class HttpAccountGateway implements AccountCredentialPort, AccountStatusP
         }
     }
 
+    /**
+     * 계정 서비스는 이메일 조회 API가 없다. 중복은 등록 시 409로만 알 수 있으므로 여기서는 막지 않는다.
+     * 계정 서비스로 옮길 때 조회 API를 연결해야 한다.
+     */
+    @Override
+    public boolean emailRegistered(String email) {
+        return false;
+    }
+
     private void ensureConfigured() {
         if (!configured) {
             throw new BusinessException(AuthErrorCode.ACCOUNT_SERVICE_UNAVAILABLE, "account service base url is blank");

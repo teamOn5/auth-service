@@ -91,6 +91,9 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
         if ("user-1".equals(registration.loginId()) || (existing != null && "ACTIVE".equals(existing.status))) {
             throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID, registration.loginId());
         }
+        if (emailRegistered(registration.email())) {
+            throw new BusinessException(AuthErrorCode.DUPLICATE_EMAIL, "email in use");
+        }
         String accountUuid = existing == null ? UUID.randomUUID().toString() : existing.accountUuid;
         buyers.put(registration.loginId(), new Registered(
                 accountUuid,
@@ -100,6 +103,12 @@ public class FakeAccountPorts implements AccountCredentialPort, AccountStatusPor
                 registration.role()
         ));
         return new AccountSnapshot(accountUuid, "ACTIVE", registration.role());
+    }
+
+    @Override
+    public boolean emailRegistered(String email) {
+        return buyers.values().stream()
+                .anyMatch(row -> "ACTIVE".equals(row.status) && row.email.equalsIgnoreCase(email.trim()));
     }
 
     @Override

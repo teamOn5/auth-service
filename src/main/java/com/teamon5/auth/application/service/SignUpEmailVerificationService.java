@@ -2,6 +2,7 @@ package com.teamon5.auth.application.service;
 
 import com.msa.common.core.error.BusinessException;
 import com.teamon5.auth.application.port.in.SignUpEmailVerificationUseCase;
+import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.MailSenderPort;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.Digests;
@@ -22,6 +23,7 @@ public class SignUpEmailVerificationService implements SignUpEmailVerificationUs
 
     private final SignUpVerificationWriter writer;
     private final MailSenderPort mailSenderPort;
+    private final AccountRegistrationPort accountRegistrationPort;
     private final VerificationProperties properties;
     private final Clock clock;
     private final SecureRandom secureRandom = new SecureRandom();
@@ -29,11 +31,13 @@ public class SignUpEmailVerificationService implements SignUpEmailVerificationUs
     public SignUpEmailVerificationService(
             SignUpVerificationWriter writer,
             MailSenderPort mailSenderPort,
+            AccountRegistrationPort accountRegistrationPort,
             VerificationProperties properties,
             Clock clock
     ) {
         this.writer = writer;
         this.mailSenderPort = mailSenderPort;
+        this.accountRegistrationPort = accountRegistrationPort;
         this.properties = properties;
         this.clock = clock;
     }
@@ -41,6 +45,9 @@ public class SignUpEmailVerificationService implements SignUpEmailVerificationUs
     @Override
     public CodeIssued requestCode(String email) {
         String normalized = normalizeEmail(email);
+        if (accountRegistrationPort.emailRegistered(normalized)) {
+            throw new BusinessException(AuthErrorCode.DUPLICATE_EMAIL, "email in use");
+        }
         String rawCode = String.format(Locale.ROOT, "%06d", secureRandom.nextInt(OTP_BOUND));
         Instant now = Instant.now(clock);
         SignUpEmailVerification saved = writer.issue(SignUpEmailVerification.pending(

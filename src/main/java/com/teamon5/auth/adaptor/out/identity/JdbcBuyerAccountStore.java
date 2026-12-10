@@ -9,6 +9,7 @@ import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.AccountSnapshot;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
@@ -28,42 +29,67 @@ public class JdbcBuyerAccountStore implements AccountCredentialPort, AccountStat
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    /** V3 마이그레이션의 ACTIVE 이메일 유니크 인덱스 이름. 중복 키 예외가 어느 제약인지 가른다. */
+    static final String ACTIVE_EMAIL_INDEX = "uk_buyer_accounts_active_email";
+
     @Override
     public AccountSnapshot register(BuyerRegistration registration) {
         Optional<BuyerRow> existing = findByLoginId(registration.loginId());
-        if (existing.isPresent()) {
-            BuyerRow row = existing.get();
-            if (ACTIVE.equals(row.status())) {
-                throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID, registration.loginId());
-            }
-            jdbcTemplate.update(
-                    "UPDATE buyer_accounts SET password_hash = ?, email = ?, status = ?, account_role = ?, updated_at = ? WHERE account_uuid = ?",
-                    passwordEncoder.encode(registration.rawPassword()),
-                    registration.email(),
-                    ACTIVE,
-                    registration.role().name(),
-                    Timestamp.from(Instant.now()),
-                    row.accountUuid()
-            );
-            return new AccountSnapshot(row.accountUuid(), ACTIVE, registration.role());
-        }
-        String accountUuid = UUID.randomUUID().toString();
-        Instant now = Instant.now();
-        try {
-            jdbcTemplate.update(
-                    "INSERT INTO buyer_accounts (account_uuid, login_id, password_hash, email, status, account_role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    accountUuid,
-                    registration.loginId(),
-                    passwordEncoder.encode(registration.rawPassword()),
-                    registration.email(),
-                    ACTIVE,
-                    registration.role().name(),
-                    Timestamp.from(now),
-                    Timestamp.from(now)
-            );
-        } catch (DuplicateKeyException exception) {
+        if (existing.isPresent() && ACTIVE.equals(existing.get().status())) {
             throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID, registration.loginId());
         }
+        if (emailRegistered(registration.email())) {
+            throw new BusinessException(AuthErrorCode.DUPLICATE_EMAIL, "email in use");
+        }
+        try {
+            return existing.isPresent() ? reactivate(existing.get(), registration) : insert(registration);
+        } catch (DuplicateKeyException exception) {
+            // 조회와 저장 사이에 같은 아이디나 이메일이 먼저 들어온 경우다.
+            if (String.valueOf(exception.getMessage()).toLowerCase(Locale.ROOT).contains(ACTIVE_EMAIL_INDEX)) {
+                throw new BusinessException(AuthErrorCode.DUPLICATE_EMAIL, "email in use");
+            }
+            throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID, registration.loginId());
+        }
+    }
+
+    @Override
+    public boolean emailRegistered(String email) {
+        Integer count = jdbcTemplate.queryForObject(
+                // active_email 은 ACTIVE 계정의 LOWER(email) 이다(V3). 유니크 인덱스를 그대로 탄다.
+                "SELECT COUNT(*) FROM buyer_accounts WHERE active_email = LOWER(?)",
+                Integer.class,
+                email.trim()
+        );
+        return count != null && count > 0;
+    }
+
+    private AccountSnapshot reactivate(BuyerRow row, BuyerRegistration registration) {
+        jdbcTemplate.update(
+                "UPDATE buyer_accounts SET password_hash = ?, email = ?, status = ?, account_role = ?, updated_at = ? WHERE account_uuid = ?",
+                passwordEncoder.encode(registration.rawPassword()),
+                registration.email(),
+                ACTIVE,
+                registration.role().name(),
+                Timestamp.from(Instant.now()),
+                row.accountUuid()
+        );
+        return new AccountSnapshot(row.accountUuid(), ACTIVE, registration.role());
+    }
+
+    private AccountSnapshot insert(BuyerRegistration registration) {
+        String accountUuid = UUID.randomUUID().toString();
+        Instant now = Instant.now();
+        jdbcTemplate.update(
+                "INSERT INTO buyer_accounts (account_uuid, login_id, password_hash, email, status, account_role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                accountUuid,
+                registration.loginId(),
+                passwordEncoder.encode(registration.rawPassword()),
+                registration.email(),
+                ACTIVE,
+                registration.role().name(),
+                Timestamp.from(now),
+                Timestamp.from(now)
+        );
         return new AccountSnapshot(accountUuid, ACTIVE, registration.role());
     }
 

@@ -92,6 +92,9 @@ class AuthIntegrationTest {
     private SignUpEmailVerificationJpaRepository signupVerifications;
 
     @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired
     private AuthOutboxJpaRepository outboxRows;
 
     @BeforeEach
@@ -149,12 +152,12 @@ class AuthIntegrationTest {
         });
         assertThat(sessions.findAll()).singleElement().extracting(row -> row.getStatus()).isEqualTo(SessionStatus.ACTIVE);
 
-        // 쓴 토큰은 다시 못 쓴다.
+        // 같은 이메일은 토큰을 쓰기 전에 막는다.
         mockMvc.perform(post("/api/v1/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(AuthErrorCode.EMAIL_NOT_VERIFIED.code()));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(AuthErrorCode.DUPLICATE_EMAIL.code()));
 
         String sameLoginId = """
                 {"loginId":"buyer01","password":"secret-12","email":"other@example.com","nickname":"구매자2","displayName":"구매 회원","contact":"010-1111-2223","emailVerificationToken":"%s"}
@@ -289,6 +292,70 @@ class AuthIntegrationTest {
                 .andExpect(jsonPath("$.code").value(AuthErrorCode.MAIL_SEND_FAILED.code()));
         assertThat(signupVerifications.findAll()).singleElement()
                 .extracting(row -> row.getStatus()).isEqualTo(SignUpEmailVerificationStatus.CANCELLED);
+    }
+
+    @Test
+    void 이미_가입된_이메일로는_인증_코드를_보내지_않는다() throws Exception {
+        signUp("dupmail01", "Dup@Example.com");
+        int sent = mail.calls();
+
+        requestCode("dup@example.com")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(AuthErrorCode.DUPLICATE_EMAIL.code()))
+                .andExpect(jsonPath("$.message").value(AuthErrorCode.DUPLICATE_EMAIL.message()));
+        assertThat(mail.calls()).isEqualTo(sent);
+    }
+
+    @Test
+    void 인증_뒤에_같은_이메일이_먼저_가입되면_가입을_막고_토큰은_남긴다() throws Exception {
+        String first = verifiedToken("race@example.com");
+        String second = verifiedTokenAfterCooldown("race@example.com");
+        signUpWith("race01", "race@example.com", second);
+
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(signUpBody("race02", "race@example.com", first)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(AuthErrorCode.DUPLICATE_EMAIL.code()));
+        assertThat(accounts.statusByLoginId("race02")).isNull();
+    }
+
+    @Test
+    void 비활성_계정의_이메일로는_다시_가입할_수_있다() throws Exception {
+        profiles.setFail(true);
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(signUpBody("again01", "again@example.com", verifiedToken("again@example.com"))))
+                .andExpect(status().isBadGateway());
+        assertThat(accounts.statusByLoginId("again01")).isEqualTo("DISABLED");
+
+        profiles.setFail(false);
+        signUpWith("again02", "again@example.com", verifiedTokenAfterCooldown("again@example.com"));
+        assertThat(accounts.statusByLoginId("again02")).isEqualTo("ACTIVE");
+    }
+
+    private void signUp(String loginId, String email) throws Exception {
+        signUpWith(loginId, email, verifiedToken(email));
+    }
+
+    private void signUpWith(String loginId, String email, String token) throws Exception {
+        mockMvc.perform(post("/api/v1/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(signUpBody(loginId, email, token)))
+                .andExpect(status().isOk());
+    }
+
+    private static String signUpBody(String loginId, String email, String token) {
+        return """
+                {"loginId":"%s","password":"secret-12","email":"%s","nickname":"%s","displayName":"회원","contact":"010-0000-0000","emailVerificationToken":"%s"}
+                """.formatted(loginId, email, loginId, token);
+    }
+
+    /** 재발송 쿨다운을 지난 것처럼 앞선 요청 시각을 당긴다. */
+    private String verifiedTokenAfterCooldown(String email) throws Exception {
+        jdbc.update("UPDATE signup_email_verification SET created_at = DATEADD('MINUTE', -2, created_at) WHERE email = ?",
+                email.toLowerCase());
+        return verifiedToken(email);
     }
 
     private String verifiedToken(String email) throws Exception {
