@@ -18,6 +18,7 @@ public enum AuthErrorCode implements ErrorCode {
     ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "AUTH4041", "계정을 찾을 수 없습니다."),
     DUPLICATE_LOGIN_ID(HttpStatus.CONFLICT, "AUTH4090", "이미 가입된 아이디입니다."),
     NICKNAME_REJECTED(HttpStatus.CONFLICT, "AUTH4091", "이미 사용 중인 닉네임입니다."),
+    DUPLICATE_EMAIL(HttpStatus.CONFLICT, "AUTH4092", "이미 가입된 이메일입니다."),
     OTP_RESEND_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "AUTH4290", "잠시 후 인증 코드를 다시 요청해 주세요."),
     OTP_ATTEMPTS_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "AUTH4291", "인증 시도 횟수를 넘었습니다. 인증 코드를 다시 받아 주세요."),
     ACCOUNT_SERVICE_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "AUTH5020", "계정 서비스를 확인할 수 없습니다."),

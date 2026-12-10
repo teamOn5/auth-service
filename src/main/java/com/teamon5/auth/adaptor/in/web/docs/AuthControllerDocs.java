@@ -39,6 +39,8 @@ public interface AuthControllerDocs {
                     description = "발송 완료. expiresInSeconds 코드 유효 시간, resendAfterSeconds 재요청 대기 시간"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
                     description = "이메일 형식 오류(COMMON4000, AUTH4000)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+                    description = "이미 가입된 이메일(AUTH4092). 코드를 보내지 않는다"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "429",
                     description = "재요청 대기 시간 전(AUTH4290)"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
@@ -83,7 +85,7 @@ public interface AuthControllerDocs {
                     description = "입력 규칙 위반(COMMON4000, errors에 항목별 안내),"
                             + " 이메일 인증 안 됨·토큰 만료(AUTH4003)"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
-                    description = "이미 가입된 아이디(AUTH4090), 이미 쓰는 닉네임(AUTH4091)"),
+                    description = "이미 가입된 아이디(AUTH4090), 이미 쓰는 닉네임(AUTH4091), 이미 가입된 이메일(AUTH4092)"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
                     description = "계정·프로필 서비스 호출 실패(AUTH5020, AUTH5023)")
     })
