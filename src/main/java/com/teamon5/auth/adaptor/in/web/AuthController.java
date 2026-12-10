@@ -2,6 +2,7 @@ package com.teamon5.auth.adaptor.in.web;
 
 import com.msa.common.web.response.ApiResponse;
 import com.msa.common.web.response.ApiResponses;
+import com.teamon5.auth.adaptor.in.web.docs.AuthControllerDocs;
 import com.teamon5.auth.adaptor.in.web.dto.IssueOtpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.LoginRequest;
 import com.teamon5.auth.adaptor.in.web.dto.RefreshRequest;
@@ -32,7 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/auth")
-public class AuthController {
+public class AuthController implements AuthControllerDocs {
 
     private final SignUpUseCase signUpUseCase;
     private final LoginUseCase loginUseCase;
@@ -60,6 +61,7 @@ public class AuthController {
         this.signUpEmailVerificationUseCase = signUpEmailVerificationUseCase;
     }
 
+    @Override
     @PostMapping(value = "/signup/email-code", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<SignUpEmailCodeResponse>> requestSignUpEmailCode(
             @Valid @RequestBody SignUpEmailCodeRequest request
@@ -68,6 +70,7 @@ public class AuthController {
         return ApiResponses.ok(new SignUpEmailCodeResponse(issued.expiresInSeconds(), issued.resendAfterSeconds()));
     }
 
+    @Override
     @PostMapping(value = "/signup/email-code/verify", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<SignUpEmailVerifyResponse>> verifySignUpEmailCode(
             @Valid @RequestBody SignUpEmailVerifyRequest request
@@ -77,6 +80,7 @@ public class AuthController {
         return ApiResponses.ok(new SignUpEmailVerifyResponse(verified.verificationToken(), verified.expiresInSeconds()));
     }
 
+    @Override
     @PostMapping(value = "/signup", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<SignUpResponse>> signUp(@Valid @RequestBody SignUpRequest request) {
         SignUpUseCase.Result result = signUpUseCase.signUp(new SignUpUseCase.Command(
@@ -92,6 +96,7 @@ public class AuthController {
         return ApiResponses.ok(new SignUpResponse(result.accessToken(), result.refreshToken(), result.role().name()));
     }
 
+    @Override
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<TokenResponse>> login(@Valid @RequestBody LoginRequest request) {
         LoginUseCase.Result result = loginUseCase.login(
@@ -100,6 +105,7 @@ public class AuthController {
         return ApiResponses.ok(TokenResponse.from(result));
     }
 
+    @Override
     @PostMapping(value = "/refresh", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<TokenResponse>> refresh(@Valid @RequestBody RefreshRequest request) {
         RefreshTokenUseCase.Result result = refreshTokenUseCase.refresh(
@@ -115,6 +121,7 @@ public class AuthController {
         ));
     }
 
+    @Override
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout(
             @RequestHeader(value = "Authorization", required = false) String authorization
@@ -123,6 +130,7 @@ public class AuthController {
         return ApiResponses.ok();
     }
 
+    @Override
     @PostMapping(value = "/otp", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<Void>> issueOtp(@Valid @RequestBody IssueOtpRequest request) {
         issueOtpUseCase.issue(new IssueOtpUseCase.Command(
@@ -131,6 +139,7 @@ public class AuthController {
         return ApiResponses.ok();
     }
 
+    @Override
     @PostMapping(value = "/otp/verify", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<VerifyOtpResponse>> verifyOtp(@Valid @RequestBody VerifyOtpRequest request) {
         VerifyOtpUseCase.Result result = verifyOtpUseCase.verify(new VerifyOtpUseCase.Command(
