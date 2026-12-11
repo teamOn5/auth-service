@@ -7,7 +7,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 public class FakeProfileProvision implements ProfileProvisionPort {
 
-    private BuyerProfile last;
+    private NewProfile last;
     private boolean fail;
     private int nicknameRejections;
     private int calls;
@@ -32,12 +32,12 @@ public class FakeProfileProvision implements ProfileProvisionPort {
         return calls;
     }
 
-    public BuyerProfile last() {
+    public NewProfile last() {
         return last;
     }
 
     @Override
-    public void open(BuyerProfile profile) {
+    public void open(NewProfile profile) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new AssertionError("profile port called inside a transaction");
         }

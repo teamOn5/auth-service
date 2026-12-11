@@ -12,6 +12,7 @@ import com.teamon5.auth.adaptor.out.persistence.SignUpEmailVerificationJpaReposi
 import com.teamon5.auth.application.port.out.AccountRegistrationPort.BuyerRegistration;
 import com.teamon5.auth.application.port.out.OAuthProviderPort.OAuthUser;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
+import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.SocialProvider;
 import com.teamon5.auth.support.FakeAccountPorts;
 import com.teamon5.auth.support.FakeMailSender;
@@ -90,6 +91,7 @@ class SocialLoginIntegrationTest {
         assertThat(profiles.last().displayName()).isEqualTo("홍길동");
         assertThat(profiles.last().nickname()).matches("user[a-z0-9]{6}");
         assertThat(profiles.last().contact()).isNull();
+        assertThat(profiles.last().role()).isEqualTo(AccountRole.MEMBER);
         assertThat(sessions.findAll()).hasSize(1);
     }
 
