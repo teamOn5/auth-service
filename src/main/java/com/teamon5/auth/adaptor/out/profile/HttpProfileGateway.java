@@ -19,9 +19,10 @@ public class HttpProfileGateway implements ProfileProvisionPort {
     }
 
     @Override
-    public void open(BuyerProfile profile) {
+    public void open(NewProfile profile) {
         Map<String, String> body = new LinkedHashMap<>();
         body.put("accountUuid", profile.accountUuid());
+        body.put("accountRole", profile.role().name());
         body.put("nickname", profile.nickname());
         body.put("displayName", profile.displayName());
         // 소셜 자동 가입은 연락처가 없다.

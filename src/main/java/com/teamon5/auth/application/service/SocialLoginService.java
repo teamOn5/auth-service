@@ -11,7 +11,7 @@ import com.teamon5.auth.application.port.out.AccountStatusPort;
 import com.teamon5.auth.application.port.out.OAuthProviderPort;
 import com.teamon5.auth.application.port.out.OAuthProviderPort.OAuthUser;
 import com.teamon5.auth.application.port.out.ProfileProvisionPort;
-import com.teamon5.auth.application.port.out.ProfileProvisionPort.BuyerProfile;
+import com.teamon5.auth.application.port.out.ProfileProvisionPort.NewProfile;
 import com.teamon5.auth.application.port.out.SocialAccountPort;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountRole;
@@ -112,7 +112,8 @@ public class SocialLoginService implements SocialLoginUseCase {
         for (int attempt = 1; ; attempt++) {
             String nickname = newNickname();
             try {
-                profileProvisionPort.open(new BuyerProfile(accountUuid, nickname, displayName(name, nickname), null));
+                profileProvisionPort.open(new NewProfile(
+                        accountUuid, AccountRole.MEMBER, nickname, displayName(name, nickname), null));
                 return;
             } catch (BusinessException exception) {
                 if (exception.getErrorCode() != AuthErrorCode.NICKNAME_REJECTED || attempt >= NICKNAME_ATTEMPTS) {

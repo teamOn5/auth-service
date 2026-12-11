@@ -145,6 +145,7 @@ class AuthIntegrationTest {
         assertThat(profiles.last().accountUuid()).isEqualTo(accountUuid);
         assertThat(profiles.last().nickname()).isEqualTo("구매자");
         assertThat(profiles.last().contact()).isEqualTo("010-1111-2222");
+        assertThat(profiles.last().role()).isEqualTo(AccountRole.MEMBER);
         assertThat(outboxRows.findAll()).allSatisfy(row -> {
             assertThat(row.getPayload()).doesNotContain("구매자");
             assertThat(row.getPayload()).doesNotContain("secret-12");
@@ -200,6 +201,7 @@ class AuthIntegrationTest {
                 .andReturn());
 
         assertThat(accounts.roleByLoginId("seller01")).isEqualTo(AccountRole.SELLER);
+        assertThat(profiles.last().role()).isEqualTo(AccountRole.SELLER);
         assertThat(jwtPayload(signup.path("data").path("accessToken").asText())).contains("\"role\":\"SELLER\"");
 
         JsonNode login = read(mockMvc.perform(post("/api/v1/auth/login")

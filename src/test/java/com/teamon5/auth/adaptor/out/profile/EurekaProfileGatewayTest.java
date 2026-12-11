@@ -8,8 +8,9 @@ import com.msa.common.auth.internal.InternalTokenClientInterceptor;
 import com.msa.common.auth.internal.InternalTokenSigner;
 import com.msa.common.core.error.BusinessException;
 import com.sun.net.httpserver.HttpServer;
-import com.teamon5.auth.application.port.out.ProfileProvisionPort.BuyerProfile;
+import com.teamon5.auth.application.port.out.ProfileProvisionPort.NewProfile;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
+import com.teamon5.auth.domain.model.AccountRole;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -45,9 +46,9 @@ class EurekaProfileGatewayTest {
                     "user-profile-service"
             );
 
-            gateway.open(new BuyerProfile("account-1", "구매자", "구매 회원", "010-1111-2222"));
+            gateway.open(new NewProfile("account-1", AccountRole.MEMBER, "구매자", "구매 회원", "010-1111-2222"));
 
-            assertThat(body.get()).contains("account-1").contains("구매자");
+            assertThat(body.get()).contains("account-1").contains("구매자").contains("\"accountRole\":\"MEMBER\"");
         } finally {
             server.stop(0);
         }
@@ -75,7 +76,7 @@ class EurekaProfileGatewayTest {
                     List.of(new InternalTokenClientInterceptor(signer))
             );
 
-            gateway.open(new BuyerProfile("account-1", "구매자", "구매 회원", "010-1111-2222"));
+            gateway.open(new NewProfile("account-1", AccountRole.MEMBER, "구매자", "구매 회원", "010-1111-2222"));
 
             // gateway-server InternalTokenSigner 형식: v1.{epoch초}.{base64url(HMAC-SHA256(secret, "v1\n시각\n계정\n역할"))}
             // 계정 헤더가 없는 호출이라 계정 · 역할은 빈 값으로 서명된다(게이트웨이 비로그인 요청과 같다).
@@ -112,7 +113,7 @@ class EurekaProfileGatewayTest {
                     List.of(new InternalTokenClientInterceptor(new InternalTokenSigner(null)))
             );
 
-            gateway.open(new BuyerProfile("account-1", "구매자", "구매 회원", "010"));
+            gateway.open(new NewProfile("account-1", AccountRole.MEMBER, "구매자", "구매 회원", "010"));
 
             assertThat(token.get()).isNull();
         } finally {
@@ -124,7 +125,7 @@ class EurekaProfileGatewayTest {
     void 등록이_없으면_프로필_서비스를_사용할_수_없다() {
         EurekaProfileGateway gateway = new EurekaProfileGateway(instances(), "user-profile-service");
 
-        assertThatThrownBy(() -> gateway.open(new BuyerProfile("account-1", "구매자", "구매 회원", "010")))
+        assertThatThrownBy(() -> gateway.open(new NewProfile("account-1", AccountRole.MEMBER, "구매자", "구매 회원", "010")))
                 .isInstanceOf(BusinessException.class)
                 .extracting(exception -> ((BusinessException) exception).getErrorCode())
                 .isEqualTo(AuthErrorCode.PROFILE_SERVICE_UNAVAILABLE);

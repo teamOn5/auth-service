@@ -6,7 +6,7 @@ import com.teamon5.auth.application.port.in.SignUpUseCase;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort.BuyerRegistration;
 import com.teamon5.auth.application.port.out.ProfileProvisionPort;
-import com.teamon5.auth.application.port.out.ProfileProvisionPort.BuyerProfile;
+import com.teamon5.auth.application.port.out.ProfileProvisionPort.NewProfile;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.AccountSnapshot;
@@ -72,8 +72,9 @@ public class SignUpService implements SignUpUseCase {
             throw new BusinessException(AuthErrorCode.ACCOUNT_NOT_ACTIVE, account.status());
         }
         try {
-            profileProvisionPort.open(new BuyerProfile(
+            profileProvisionPort.open(new NewProfile(
                     account.accountUuid(),
+                    role,
                     command.nickname().trim(),
                     command.displayName().trim(),
                     command.contact().trim()
