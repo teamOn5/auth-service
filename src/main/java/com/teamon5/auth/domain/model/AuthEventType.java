@@ -7,5 +7,6 @@ public enum AuthEventType {
     SESSION_REVOKED,
     OTP_ISSUED,
     OTP_VERIFIED,
-    OTP_CANCELLED
+    OTP_CANCELLED,
+    ACCOUNT_WITHDRAWN
 }

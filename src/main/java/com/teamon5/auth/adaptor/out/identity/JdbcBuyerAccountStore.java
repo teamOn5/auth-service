@@ -5,6 +5,7 @@ import com.teamon5.auth.application.port.out.AccountCredentialPort;
 import com.teamon5.auth.application.port.out.AccountRecoveryPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
+import com.teamon5.auth.application.port.out.AccountWithdrawalPort;
 import com.teamon5.auth.application.port.out.SocialAccountPort;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountRole;
@@ -22,10 +23,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 public class JdbcBuyerAccountStore
         implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort, AccountRecoveryPort,
-        SocialAccountPort {
+        SocialAccountPort, AccountWithdrawalPort {
 
     static final String ACTIVE = "ACTIVE";
     static final String DISABLED = "DISABLED";
+    static final String WITHDRAWN = "WITHDRAWN";
 
     private final JdbcTemplate jdbcTemplate;
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
@@ -40,7 +42,8 @@ public class JdbcBuyerAccountStore
     @Override
     public AccountSnapshot register(BuyerRegistration registration) {
         Optional<BuyerRow> existing = findByLoginId(registration.loginId());
-        if (existing.isPresent() && ACTIVE.equals(existing.get().status())) {
+        // 가입 중 실패로 비활성화된 아이디만 다시 쓴다. 탈퇴한 계정을 살리면 탈퇴 전 주문·프로필이 새 가입자에게 붙는다.
+        if (existing.isPresent() && !DISABLED.equals(existing.get().status())) {
             throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID, registration.loginId());
         }
         if (emailRegistered(registration.email())) {
@@ -106,6 +109,18 @@ public class JdbcBuyerAccountStore
                 Timestamp.from(Instant.now()),
                 accountUuid
         );
+    }
+
+    @Override
+    public void withdraw(String accountUuid) {
+        jdbcTemplate.update(
+                "UPDATE buyer_accounts SET status = ?, updated_at = ? WHERE account_uuid = ? AND status <> ?",
+                WITHDRAWN,
+                Timestamp.from(Instant.now()),
+                accountUuid,
+                WITHDRAWN
+        );
+        jdbcTemplate.update("DELETE FROM social_accounts WHERE account_uuid = ?", accountUuid);
     }
 
     @Override

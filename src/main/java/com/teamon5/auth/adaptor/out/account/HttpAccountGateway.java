@@ -6,6 +6,7 @@ import com.teamon5.auth.application.port.out.AccountRecoveryPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort.BuyerRegistration;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
+import com.teamon5.auth.application.port.out.AccountWithdrawalPort;
 import com.teamon5.auth.application.port.out.SocialAccountPort;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountRole;
@@ -26,7 +27,7 @@ import org.springframework.web.client.RestClientResponseException;
 @ConditionalOnExpression("'${auth.account-service.base-url:}'.length() > 0")
 public class HttpAccountGateway
         implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort, AccountRecoveryPort,
-        SocialAccountPort {
+        SocialAccountPort, AccountWithdrawalPort {
 
     private final RestClient restClient;
     private final boolean configured;
@@ -137,6 +138,19 @@ public class HttpAccountGateway
                     .toBodilessEntity();
         } catch (RestClientException exception) {
             throw new BusinessException(AuthErrorCode.ACCOUNT_SERVICE_UNAVAILABLE, "account disable failed");
+        }
+    }
+
+    @Override
+    public void withdraw(String accountUuid) {
+        ensureConfigured();
+        try {
+            restClient.post()
+                    .uri("/internal/accounts/{accountUuid}/withdraw", accountUuid)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientException exception) {
+            throw new BusinessException(AuthErrorCode.ACCOUNT_SERVICE_UNAVAILABLE, "account withdraw failed");
         }
     }
 

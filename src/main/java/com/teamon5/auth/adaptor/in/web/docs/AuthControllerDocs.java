@@ -359,4 +359,20 @@ public interface AuthControllerDocs {
                     @ExampleObject(name = "현재 비밀번호 불일치 (400 AUTH4004)",
                             value = AuthApiExamples.PASSWORD_CHANGE_WRONG_CURRENT)}))
             ChangePasswordRequest request);
+
+    @Operation(summary = "회원 탈퇴",
+            description = "로그인한 본인 계정을 탈퇴시킨다. 모든 기기의 세션을 끊고 access 토큰을 폐기하며,"
+                    + " 다른 서비스가 개인정보를 정리하도록 탈퇴 이벤트를 남긴다."
+                    + " 탈퇴한 아이디는 다시 쓸 수 없고, 같은 이메일·소셜 계정으로는 새로 가입할 수 있다."
+                    + " Swagger에서는 오른쪽 위 Authorize에 accessToken을 넣고 호출한다.",
+            security = @SecurityRequirement(name = AuthApiExamples.BEARER))
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+                    description = "탈퇴 완료"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+                    description = "토큰 없음·올바르지 않음(AUTH4011), 만료(AUTH4013), 이미 폐기됨(AUTH4014)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
+                    description = "계정 서비스 호출 실패(AUTH5020)")
+    })
+    ResponseEntity<ApiResponse<Void>> withdraw(@Parameter(hidden = true) String authorization);
 }

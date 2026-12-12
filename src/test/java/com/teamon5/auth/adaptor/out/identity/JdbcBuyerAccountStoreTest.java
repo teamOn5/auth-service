@@ -76,6 +76,38 @@ class JdbcBuyerAccountStoreTest {
     }
 
     @Test
+    void 탈퇴하면_로그인과_아이디_재사용은_막고_같은_이메일로는_새로_가입한다() {
+        AccountSnapshot buyer = store.register(new BuyerRegistration("buyer01", "Secret12!", "buyer@example.com"));
+        store.link(SocialProvider.KAKAO, "k-1", buyer.accountUuid(), false);
+
+        store.withdraw(buyer.accountUuid());
+        store.withdraw(buyer.accountUuid());
+
+        assertThat(store.findByUuid(buyer.accountUuid())).hasValueSatisfying(account ->
+                assertThat(account.status()).isEqualTo("WITHDRAWN"));
+        assertThat(store.verify("buyer01", "Secret12!")).hasValueSatisfying(account ->
+                assertThat(account.allowsLogin()).isFalse());
+        assertThat(store.findAccountUuid(SocialProvider.KAKAO, "k-1")).isEmpty();
+        assertThatThrownBy(() -> store.register(new BuyerRegistration("buyer01", "Secret12!", "new@example.com")))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).getErrorCode())
+                .isEqualTo(AuthErrorCode.DUPLICATE_LOGIN_ID);
+        AccountSnapshot again = store.register(new BuyerRegistration("buyer02", "Secret12!", "buyer@example.com"));
+        assertThat(again.accountUuid()).isNotEqualTo(buyer.accountUuid());
+    }
+
+    @Test
+    void 가입_중_비활성화된_아이디는_같은_계정으로_다시_가입한다() {
+        AccountSnapshot buyer = store.register(new BuyerRegistration("buyer01", "Secret12!", "buyer@example.com"));
+        store.disable(buyer.accountUuid());
+
+        AccountSnapshot again = store.register(new BuyerRegistration("buyer01", "Secret12!", "buyer@example.com"));
+
+        assertThat(again.accountUuid()).isEqualTo(buyer.accountUuid());
+        assertThat(again.status()).isEqualTo("ACTIVE");
+    }
+
+    @Test
     void 제공자_계정은_처음_연결한_계정에_남는다() {
         store.link(SocialProvider.GOOGLE, "g-1", "11111111-1111-1111-1111-111111111111", true);
         store.link(SocialProvider.GOOGLE, "g-1", "22222222-2222-2222-2222-222222222222", true);

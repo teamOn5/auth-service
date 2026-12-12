@@ -39,6 +39,10 @@ public record AuthEvent(
         return create(accountUuid, AuthEventType.OTP_CANCELLED, challengeId, occurredAt);
     }
 
+    public static AuthEvent accountWithdrawn(String accountUuid, Instant occurredAt) {
+        return create(accountUuid, AuthEventType.ACCOUNT_WITHDRAWN, null, occurredAt);
+    }
+
     private static AuthEvent create(String accountUuid, AuthEventType type, String referenceId, Instant occurredAt) {
         return new AuthEvent(UUID.randomUUID().toString(), accountUuid, type, referenceId, occurredAt);
     }
