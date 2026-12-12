@@ -7,6 +7,7 @@ import com.teamon5.auth.adaptor.in.web.dto.ChangePasswordRequest;
 import com.teamon5.auth.adaptor.in.web.dto.FindLoginIdResponse;
 import com.teamon5.auth.adaptor.in.web.dto.IssueOtpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.LoginRequest;
+import com.teamon5.auth.adaptor.in.web.dto.MyAccountResponse;
 import com.teamon5.auth.adaptor.in.web.dto.PasswordResetRequest;
 import com.teamon5.auth.adaptor.in.web.dto.PasswordResetVerifyResponse;
 import com.teamon5.auth.adaptor.in.web.dto.RefreshRequest;
@@ -359,6 +360,24 @@ public interface AuthControllerDocs {
                     @ExampleObject(name = "현재 비밀번호 불일치 (400 AUTH4004)",
                             value = AuthApiExamples.PASSWORD_CHANGE_WRONG_CURRENT)}))
             ChangePasswordRequest request);
+
+    @Operation(summary = "내 계정 정보 조회",
+            description = "로그인한 본인 계정의 로그인 아이디, 이메일, 가입 시각, 소셜 연동 정보를 준다."
+                    + " socialProvider 는 소셜 로그인으로 가입한 계정만 값이 있고,"
+                    + " socialProviders 에는 일반 가입 후 연동한 제공자도 들어간다."
+                    + " Swagger에서는 오른쪽 위 Authorize에 accessToken을 넣고 호출한다.",
+            security = @SecurityRequirement(name = AuthApiExamples.BEARER))
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+                    description = "조회 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+                    description = "토큰 없음·올바르지 않음(AUTH4011), 만료(AUTH4013), 이미 폐기됨(AUTH4014)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "계정 없음(AUTH4041)"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502",
+                    description = "계정 서비스 모드에서는 지원하지 않음(AUTH5020)")
+    })
+    ResponseEntity<ApiResponse<MyAccountResponse>> me(@Parameter(hidden = true) String authorization);
 
     @Operation(summary = "회원 탈퇴",
             description = "로그인한 본인 계정을 탈퇴시킨다. 모든 기기의 세션을 끊고 access 토큰을 폐기하며,"

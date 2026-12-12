@@ -2,6 +2,7 @@ package com.teamon5.auth.support;
 
 import com.msa.common.core.error.BusinessException;
 import com.teamon5.auth.application.port.out.AccountCredentialPort;
+import com.teamon5.auth.application.port.out.AccountDetailPort;
 import com.teamon5.auth.application.port.out.AccountRecoveryPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
@@ -13,6 +14,8 @@ import com.teamon5.auth.domain.model.AccountSnapshot;
 import com.teamon5.auth.domain.model.SocialProvider;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,13 +23,15 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 public class FakeAccountPorts
         implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort, AccountRecoveryPort,
-        SocialAccountPort, AccountWithdrawalPort {
+        SocialAccountPort, AccountWithdrawalPort, AccountDetailPort {
 
     public static final String ACCOUNT_ID = "11111111-1111-1111-1111-111111111111";
     public static final Instant JOINED_AT = Instant.parse("2026-12-01T00:00:00Z");
+    public static final String DEFAULT_LOGIN_ID = "user-1";
+    public static final String DEFAULT_EMAIL = "user-1@example.com";
 
     private final Map<String, Registered> buyers = new HashMap<>();
-    private final Map<String, String> socialLinks = new HashMap<>();
+    private final Map<String, String> socialLinks = new LinkedHashMap<>();
     private final Map<String, SocialProvider> socialSignUps = new HashMap<>();
     private String password = "secret-1";
     private String status = "ACTIVE";
@@ -183,6 +188,19 @@ public class FakeAccountPorts
     }
 
     @Override
+    public Optional<AccountDetail> findDetail(String accountUuid) {
+        assertOutsideTransaction();
+        Optional<AccountDetail> registered = buyers.entrySet().stream()
+                .filter(entry -> entry.getValue().accountUuid.equals(accountUuid))
+                .map(entry -> new AccountDetail(accountUuid, entry.getKey(), entry.getValue().email, JOINED_AT))
+                .findFirst();
+        if (registered.isPresent() || !present || !ACCOUNT_ID.equals(accountUuid)) {
+            return registered;
+        }
+        return Optional.of(new AccountDetail(ACCOUNT_ID, DEFAULT_LOGIN_ID, DEFAULT_EMAIL, JOINED_AT));
+    }
+
+    @Override
     public Optional<RecoverableAccount> findActiveByEmail(String email) {
         assertOutsideTransaction();
         return buyers.entrySet().stream()
@@ -239,6 +257,15 @@ public class FakeAccountPorts
         if (socialLinks.putIfAbsent(provider + ":" + providerUserId, accountUuid) == null && signedUp) {
             socialSignUps.put(accountUuid, provider);
         }
+    }
+
+    @Override
+    public synchronized List<SocialProvider> findLinkedProviders(String accountUuid) {
+        assertOutsideTransaction();
+        return socialLinks.entrySet().stream()
+                .filter(entry -> entry.getValue().equals(accountUuid))
+                .map(entry -> SocialProvider.valueOf(entry.getKey().substring(0, entry.getKey().indexOf(':'))))
+                .toList();
     }
 
     @Override
