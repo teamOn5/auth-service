@@ -2,6 +2,7 @@ package com.teamon5.auth.adaptor.out.account;
 
 import com.msa.common.core.error.BusinessException;
 import com.teamon5.auth.application.port.out.AccountCredentialPort;
+import com.teamon5.auth.application.port.out.AccountDetailPort;
 import com.teamon5.auth.application.port.out.AccountRecoveryPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort.BuyerRegistration;
@@ -12,6 +13,7 @@ import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountRole;
 import com.teamon5.auth.domain.model.AccountSnapshot;
 import com.teamon5.auth.domain.model.SocialProvider;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,7 +29,7 @@ import org.springframework.web.client.RestClientResponseException;
 @ConditionalOnExpression("'${auth.account-service.base-url:}'.length() > 0")
 public class HttpAccountGateway
         implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort, AccountRecoveryPort,
-        SocialAccountPort, AccountWithdrawalPort {
+        SocialAccountPort, AccountWithdrawalPort, AccountDetailPort {
 
     private final RestClient restClient;
     private final boolean configured;
@@ -192,6 +194,16 @@ public class HttpAccountGateway
 
     @Override
     public Optional<SocialProvider> findSignUpProvider(String accountUuid) {
+        throw recoveryUnsupported();
+    }
+
+    @Override
+    public List<SocialProvider> findLinkedProviders(String accountUuid) {
+        throw recoveryUnsupported();
+    }
+
+    @Override
+    public Optional<AccountDetail> findDetail(String accountUuid) {
         throw recoveryUnsupported();
     }
 

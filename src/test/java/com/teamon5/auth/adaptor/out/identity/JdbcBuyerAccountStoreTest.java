@@ -51,6 +51,32 @@ class JdbcBuyerAccountStoreTest {
     }
 
     @Test
+    void 계정_상세를_가입한_그대로_찾는다() {
+        AccountSnapshot buyer = store.register(new BuyerRegistration("buyer01", "Secret12!", "Buyer@Example.com"));
+
+        assertThat(store.findDetail(buyer.accountUuid())).hasValueSatisfying(detail -> {
+            assertThat(detail.accountUuid()).isEqualTo(buyer.accountUuid());
+            assertThat(detail.loginId()).isEqualTo("buyer01");
+            assertThat(detail.email()).isEqualTo("Buyer@Example.com");
+            assertThat(detail.createdAt()).isNotNull();
+        });
+        assertThat(store.findDetail(UUID.randomUUID().toString())).isEmpty();
+    }
+
+    @Test
+    void 계정에_연결된_제공자를_모두_찾는다() {
+        AccountSnapshot buyer = store.register(new BuyerRegistration("buyer01", "Secret12!", "buyer@example.com"));
+        AccountSnapshot other = store.register(new BuyerRegistration("buyer02", "Secret12!", "other@example.com"));
+        store.link(SocialProvider.GOOGLE, "google-1", buyer.accountUuid(), false);
+        store.link(SocialProvider.KAKAO, "kakao-1", buyer.accountUuid(), false);
+        store.link(SocialProvider.KAKAO, "kakao-2", other.accountUuid(), true);
+
+        assertThat(store.findLinkedProviders(buyer.accountUuid()))
+                .containsExactly(SocialProvider.GOOGLE, SocialProvider.KAKAO);
+        assertThat(store.findLinkedProviders(UUID.randomUUID().toString())).isEmpty();
+    }
+
+    @Test
     void 비밀번호를_바꾸면_새_비밀번호로만_로그인된다() {
         AccountSnapshot buyer = store.register(new BuyerRegistration("buyer01", "Secret12!", "buyer@example.com"));
 

@@ -2,6 +2,7 @@ package com.teamon5.auth.adaptor.out.identity;
 
 import com.msa.common.core.error.BusinessException;
 import com.teamon5.auth.application.port.out.AccountCredentialPort;
+import com.teamon5.auth.application.port.out.AccountDetailPort;
 import com.teamon5.auth.application.port.out.AccountRecoveryPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
@@ -13,6 +14,7 @@ import com.teamon5.auth.domain.model.AccountSnapshot;
 import com.teamon5.auth.domain.model.SocialProvider;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,7 +25,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 public class JdbcBuyerAccountStore
         implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort, AccountRecoveryPort,
-        SocialAccountPort, AccountWithdrawalPort {
+        SocialAccountPort, AccountWithdrawalPort, AccountDetailPort {
 
     static final String ACTIVE = "ACTIVE";
     static final String DISABLED = "DISABLED";
@@ -144,6 +146,20 @@ public class JdbcBuyerAccountStore
     }
 
     @Override
+    public Optional<AccountDetail> findDetail(String accountUuid) {
+        return jdbcTemplate.query(
+                "SELECT account_uuid, login_id, email, created_at FROM buyer_accounts WHERE account_uuid = ?",
+                (rs, rowNum) -> new AccountDetail(
+                        rs.getString("account_uuid"),
+                        rs.getString("login_id"),
+                        rs.getString("email"),
+                        rs.getTimestamp("created_at").toInstant()
+                ),
+                accountUuid
+        ).stream().findFirst();
+    }
+
+    @Override
     public Optional<RecoverableAccount> findActiveByEmail(String email) {
         return jdbcTemplate.query(
                 "SELECT account_uuid, login_id, created_at FROM buyer_accounts WHERE active_email = LOWER(?)",
@@ -197,6 +213,15 @@ public class JdbcBuyerAccountStore
                 (rs, rowNum) -> SocialProvider.valueOf(rs.getString("provider")),
                 accountUuid
         ).stream().findFirst();
+    }
+
+    @Override
+    public List<SocialProvider> findLinkedProviders(String accountUuid) {
+        return jdbcTemplate.query(
+                "SELECT provider FROM social_accounts WHERE account_uuid = ? ORDER BY created_at, provider",
+                (rs, rowNum) -> SocialProvider.valueOf(rs.getString("provider")),
+                accountUuid
+        );
     }
 
     @Override

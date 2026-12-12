@@ -9,6 +9,7 @@ import com.teamon5.auth.adaptor.in.web.dto.ChangePasswordRequest;
 import com.teamon5.auth.adaptor.in.web.dto.FindLoginIdResponse;
 import com.teamon5.auth.adaptor.in.web.dto.IssueOtpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.LoginRequest;
+import com.teamon5.auth.adaptor.in.web.dto.MyAccountResponse;
 import com.teamon5.auth.adaptor.in.web.dto.PasswordResetRequest;
 import com.teamon5.auth.adaptor.in.web.dto.PasswordResetVerifyResponse;
 import com.teamon5.auth.adaptor.in.web.dto.RefreshRequest;
@@ -24,6 +25,7 @@ import com.teamon5.auth.adaptor.in.web.dto.VerifyOtpRequest;
 import com.teamon5.auth.adaptor.in.web.dto.VerifyOtpResponse;
 import com.teamon5.auth.application.port.in.AccountRecoveryUseCase;
 import com.teamon5.auth.application.port.in.ChangePasswordUseCase;
+import com.teamon5.auth.application.port.in.GetMyAccountUseCase;
 import com.teamon5.auth.application.port.in.IssueOtpUseCase;
 import com.teamon5.auth.application.port.in.LoginUseCase;
 import com.teamon5.auth.application.port.in.LogoutUseCase;
@@ -37,6 +39,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -60,6 +63,7 @@ public class AuthController implements AuthControllerDocs {
     private final ChangePasswordUseCase changePasswordUseCase;
     private final SocialLoginUseCase socialLoginUseCase;
     private final WithdrawAccountUseCase withdrawAccountUseCase;
+    private final GetMyAccountUseCase getMyAccountUseCase;
 
     public AuthController(
             SignUpUseCase signUpUseCase,
@@ -72,7 +76,8 @@ public class AuthController implements AuthControllerDocs {
             AccountRecoveryUseCase accountRecoveryUseCase,
             ChangePasswordUseCase changePasswordUseCase,
             SocialLoginUseCase socialLoginUseCase,
-            WithdrawAccountUseCase withdrawAccountUseCase
+            WithdrawAccountUseCase withdrawAccountUseCase,
+            GetMyAccountUseCase getMyAccountUseCase
     ) {
         this.signUpUseCase = signUpUseCase;
         this.loginUseCase = loginUseCase;
@@ -85,6 +90,7 @@ public class AuthController implements AuthControllerDocs {
         this.changePasswordUseCase = changePasswordUseCase;
         this.socialLoginUseCase = socialLoginUseCase;
         this.withdrawAccountUseCase = withdrawAccountUseCase;
+        this.getMyAccountUseCase = getMyAccountUseCase;
     }
 
     @Override
@@ -237,6 +243,15 @@ public class AuthController implements AuthControllerDocs {
                 bearer(authorization), request.currentPassword(), request.newPassword()
         ));
         return ApiResponses.ok();
+    }
+
+    @Override
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<MyAccountResponse>> me(
+            @RequestHeader(value = "Authorization", required = false) String authorization
+    ) {
+        return ApiResponses.ok(MyAccountResponse.from(
+                getMyAccountUseCase.get(new GetMyAccountUseCase.Query(bearer(authorization)))));
     }
 
     @Override
