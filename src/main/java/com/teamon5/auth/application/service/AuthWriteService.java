@@ -207,6 +207,17 @@ public class AuthWriteService {
         return revoked;
     }
 
+    /**
+     * 탈퇴한 계정의 세션을 모두 끊고 탈퇴 이벤트를 남긴다. 계정 상태는 호출한 쪽이 계정 저장소에서 먼저 바꾼다.
+     */
+    @Transactional
+    public void withdraw(String accountUuid) {
+        revokeSessions(accountUuid, null);
+        AuthEvent event = AuthEvent.accountWithdrawn(accountUuid, Instant.now(clock));
+        authEventStore.save(event);
+        outboxStore.save(OutboxMessage.from(event));
+    }
+
     private void revokeSessionInThisTransaction(String sessionId, String accountUuid, Instant revokedAt) {
         sessionStore.revokeSession(sessionId, revokedAt);
         refreshTokenStore.revokeActiveBySessionId(sessionId, revokedAt);

@@ -5,6 +5,7 @@ import com.teamon5.auth.application.port.out.AccountCredentialPort;
 import com.teamon5.auth.application.port.out.AccountRecoveryPort;
 import com.teamon5.auth.application.port.out.AccountRegistrationPort;
 import com.teamon5.auth.application.port.out.AccountStatusPort;
+import com.teamon5.auth.application.port.out.AccountWithdrawalPort;
 import com.teamon5.auth.application.port.out.SocialAccountPort;
 import com.teamon5.auth.domain.exception.AuthErrorCode;
 import com.teamon5.auth.domain.model.AccountRole;
@@ -19,7 +20,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 public class FakeAccountPorts
         implements AccountCredentialPort, AccountStatusPort, AccountRegistrationPort, AccountRecoveryPort,
-        SocialAccountPort {
+        SocialAccountPort, AccountWithdrawalPort {
 
     public static final String ACCOUNT_ID = "11111111-1111-1111-1111-111111111111";
     public static final Instant JOINED_AT = Instant.parse("2026-12-01T00:00:00Z");
@@ -99,7 +100,7 @@ public class FakeAccountPorts
     public AccountSnapshot register(BuyerRegistration registration) {
         assertOutsideTransaction();
         Registered existing = buyers.get(registration.loginId());
-        if ("user-1".equals(registration.loginId()) || (existing != null && "ACTIVE".equals(existing.status))) {
+        if ("user-1".equals(registration.loginId()) || (existing != null && !"DISABLED".equals(existing.status))) {
             throw new BusinessException(AuthErrorCode.DUPLICATE_LOGIN_ID, registration.loginId());
         }
         if (emailRegistered(registration.email())) {
@@ -132,6 +133,19 @@ public class FakeAccountPorts
         buyers.replaceAll((loginId, row) -> row.accountUuid.equals(accountUuid)
                 ? new Registered(row.accountUuid, row.password, "DISABLED", row.email, row.role)
                 : row);
+    }
+
+    @Override
+    public synchronized void withdraw(String accountUuid) {
+        assertOutsideTransaction();
+        if (ACCOUNT_ID.equals(accountUuid)) {
+            status = "WITHDRAWN";
+        }
+        buyers.replaceAll((loginId, row) -> row.accountUuid.equals(accountUuid)
+                ? new Registered(row.accountUuid, row.password, "WITHDRAWN", row.email, row.role)
+                : row);
+        socialLinks.values().removeIf(accountUuid::equals);
+        socialSignUps.remove(accountUuid);
     }
 
     @Override

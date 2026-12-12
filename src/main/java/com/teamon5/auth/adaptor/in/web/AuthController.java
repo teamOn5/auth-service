@@ -32,9 +32,11 @@ import com.teamon5.auth.application.port.in.SignUpEmailVerificationUseCase;
 import com.teamon5.auth.application.port.in.SignUpUseCase;
 import com.teamon5.auth.application.port.in.SocialLoginUseCase;
 import com.teamon5.auth.application.port.in.VerifyOtpUseCase;
+import com.teamon5.auth.application.port.in.WithdrawAccountUseCase;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -57,6 +59,7 @@ public class AuthController implements AuthControllerDocs {
     private final AccountRecoveryUseCase accountRecoveryUseCase;
     private final ChangePasswordUseCase changePasswordUseCase;
     private final SocialLoginUseCase socialLoginUseCase;
+    private final WithdrawAccountUseCase withdrawAccountUseCase;
 
     public AuthController(
             SignUpUseCase signUpUseCase,
@@ -68,7 +71,8 @@ public class AuthController implements AuthControllerDocs {
             SignUpEmailVerificationUseCase signUpEmailVerificationUseCase,
             AccountRecoveryUseCase accountRecoveryUseCase,
             ChangePasswordUseCase changePasswordUseCase,
-            SocialLoginUseCase socialLoginUseCase
+            SocialLoginUseCase socialLoginUseCase,
+            WithdrawAccountUseCase withdrawAccountUseCase
     ) {
         this.signUpUseCase = signUpUseCase;
         this.loginUseCase = loginUseCase;
@@ -80,6 +84,7 @@ public class AuthController implements AuthControllerDocs {
         this.accountRecoveryUseCase = accountRecoveryUseCase;
         this.changePasswordUseCase = changePasswordUseCase;
         this.socialLoginUseCase = socialLoginUseCase;
+        this.withdrawAccountUseCase = withdrawAccountUseCase;
     }
 
     @Override
@@ -231,6 +236,15 @@ public class AuthController implements AuthControllerDocs {
         changePasswordUseCase.change(new ChangePasswordUseCase.Command(
                 bearer(authorization), request.currentPassword(), request.newPassword()
         ));
+        return ApiResponses.ok();
+    }
+
+    @Override
+    @DeleteMapping("/me")
+    public ResponseEntity<ApiResponse<Void>> withdraw(
+            @RequestHeader(value = "Authorization", required = false) String authorization
+    ) {
+        withdrawAccountUseCase.withdraw(new WithdrawAccountUseCase.Command(bearer(authorization)));
         return ApiResponses.ok();
     }
 
