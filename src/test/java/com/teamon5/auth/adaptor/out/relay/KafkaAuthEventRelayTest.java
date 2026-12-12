@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.msa.common.event.AggregateType;
 import com.msa.common.event.EventEnvelope;
 import com.msa.common.event.EventJson;
+import com.msa.common.event.auth.AccountWithdrawnEvent;
 import com.teamon5.auth.domain.model.AuthEvent;
 import com.teamon5.auth.domain.model.OutboxMessage;
 import java.time.Duration;
