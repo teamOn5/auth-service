@@ -2,6 +2,8 @@ package com.teamon5.auth.adaptor.out.relay;
 
 import com.msa.common.event.EventEnvelope;
 import com.msa.common.event.EventJson;
+import com.msa.common.event.EventTopics;
+import com.msa.common.event.auth.AccountWithdrawnEvent;
 import com.teamon5.auth.application.port.out.AuthEventRelay;
 import com.teamon5.auth.domain.model.AuthEventType;
 import com.teamon5.auth.domain.model.OutboxMessage;
@@ -24,9 +26,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "auth.outbox.kafka.enabled", havingValue = "true")
 public class KafkaAuthEventRelay implements AuthEventRelay {
 
-    // common-event 의 EventTopics.AUTH_EVENTS 가 배포되면 그 상수로 바꾼다.
-    static final String TOPIC = "auth.events";
-
     private static final Logger log = LoggerFactory.getLogger(KafkaAuthEventRelay.class);
 
     private final KafkaTemplate<String, String> kafkaTemplate;
@@ -48,7 +47,7 @@ public class KafkaAuthEventRelay implements AuthEventRelay {
         }
         EventEnvelope<AccountWithdrawnEvent> envelope = withdrawn(message);
         try {
-            kafkaTemplate.send(TOPIC, envelope.kafkaKey(), EventJson.toJson(envelope))
+            kafkaTemplate.send(EventTopics.AUTH_EVENTS, envelope.kafkaKey(), EventJson.toJson(envelope))
                     .get(sendTimeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
