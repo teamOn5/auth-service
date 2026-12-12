@@ -42,6 +42,7 @@ public class WithdrawAccountService implements WithdrawAccountUseCase {
         // 탈퇴는 이미 끝났으므로 발행 실패로 요청을 실패시키지 않는다. 이벤트는 아웃박스에 남아 다음 발행 때 나간다.
         try {
             outboxPublisherPort.publishPending();
+            outboxPublisherPort.publishExternalPending();
         } catch (RuntimeException exception) {
             log.warn("withdraw outbox relay failed. accountUuid={}", session.accountUuid(), exception);
         }

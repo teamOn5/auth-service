@@ -34,6 +34,16 @@ spring:
       host: ${REDIS_HOST:${SPRING_DATA_REDIS_HOST:localhost}}
       port: ${REDIS_PORT:${SPRING_DATA_REDIS_PORT:6379}}
       password: ${REDIS_PASSWORD:${SPRING_DATA_REDIS_PASSWORD:}}
+  # 탈퇴 이벤트를 auth.events 로 보낸다. 감사용 이벤트는 Kafka 로 보내지 않는다.
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        # 브로커가 없을 때 탈퇴 요청과 재발행 스케줄러가 오래 멈추지 않게 한다.
+        max.block.ms: 5000
   mail:
     host: ${SPRING_MAIL_HOST:}
     port: ${SPRING_MAIL_PORT:587}
@@ -76,6 +86,13 @@ auth:
     # 비우면 Eureka의 user-profile-service로 /internal/profiles 를 호출한다. 게이트웨이 경유가 아니다.
     base-url: ${PROFILE_SERVICE_BASE_URL:}
     service-id: ${PROFILE_SERVICE_ID:user-profile-service}
+  outbox:
+    kafka:
+      enabled: ${AUTH_OUTBOX_KAFKA_ENABLED:true}
+      send-timeout: 5s
+    relay:
+      enabled: ${AUTH_OUTBOX_RELAY_ENABLED:true}
+      fixed-delay: 10s
   buyer-account:
     url: ${BUYER_ACCOUNT_DATASOURCE_URL:jdbc:mysql://localhost:3306/cmd_identity?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul&characterEncoding=UTF-8}
 
