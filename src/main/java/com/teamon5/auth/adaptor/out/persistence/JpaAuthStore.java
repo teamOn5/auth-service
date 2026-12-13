@@ -14,6 +14,7 @@ import com.teamon5.auth.domain.model.OtpChallengeStatus;
 import com.teamon5.auth.domain.model.OtpPurpose;
 import com.teamon5.auth.domain.model.OutboxMessage;
 import com.teamon5.auth.domain.model.RefreshToken;
+import com.teamon5.auth.domain.model.SessionStatus;
 import com.teamon5.auth.domain.model.TokenStatus;
 import java.time.Instant;
 import java.util.List;
@@ -57,6 +58,13 @@ public class JpaAuthStore implements SessionStore, RefreshTokenStore, OtpChallen
     @Override
     public Optional<AuthSession> findByAccessTokenId(String accessTokenId) {
         return sessions.findByAccessTokenId(accessTokenId).map(JpaAuthStore::toDomain);
+    }
+
+    @Override
+    public List<AuthSession> findActiveByAccountUuid(String accountUuid) {
+        return sessions.findByAccountUuidAndStatus(accountUuid, SessionStatus.ACTIVE).stream()
+                .map(JpaAuthStore::toDomain)
+                .toList();
     }
 
     @Override

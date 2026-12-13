@@ -32,7 +32,7 @@ public class EurekaProfileGateway implements ProfileProvisionPort {
     }
 
     @Override
-    public void open(BuyerProfile profile) {
+    public void open(NewProfile profile) {
         List<ServiceInstance> instances = discoveryClient.getInstances(serviceId);
         if (instances.isEmpty()) {
             throw new BusinessException(

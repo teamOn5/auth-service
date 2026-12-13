@@ -4,12 +4,14 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * 가입 전 이메일 소유 확인. 계정이 아직 없으므로 이메일로만 묶는다.
- * PENDING(코드 발송) → VERIFIED(가입 토큰 발급) → CONSUMED(가입에 사용).
+ * 이메일 소유 확인. 가입 전에는 계정이 없으므로 이메일과 목적(purpose)으로만 묶는다.
+ * 아이디 찾기·비밀번호 재설정도 같은 흐름을 목적만 바꿔 쓴다.
+ * PENDING(코드 발송) → VERIFIED(토큰 발급) → CONSUMED(가입·재설정에 사용).
  */
 public record SignUpEmailVerification(
         String id,
         String email,
+        OtpPurpose purpose,
         String codeHash,
         SignUpEmailVerificationStatus status,
         int failedAttempts,
@@ -21,9 +23,11 @@ public record SignUpEmailVerification(
         Instant consumedAt
 ) {
 
-    public static SignUpEmailVerification pending(String email, String codeHash, Instant now, Instant codeExpiresAt) {
+    public static SignUpEmailVerification pending(
+            String email, OtpPurpose purpose, String codeHash, Instant now, Instant codeExpiresAt
+    ) {
         return new SignUpEmailVerification(
-                UUID.randomUUID().toString(), email, codeHash, SignUpEmailVerificationStatus.PENDING,
+                UUID.randomUUID().toString(), email, purpose, codeHash, SignUpEmailVerificationStatus.PENDING,
                 0, codeExpiresAt, null, null, now, null, null
         );
     }

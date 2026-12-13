@@ -62,7 +62,7 @@ public final class SignUpPolicy {
     public static List<Violation> check(Input input) {
         List<Violation> violations = new ArrayList<>();
         checkLoginId(input.loginId(), violations);
-        checkPassword(input.password(), violations);
+        checkPassword("password", input.password(), violations);
         checkEmail(input.email(), violations);
         if (isBlank(input.nickname())) {
             violations.add(new Violation("nickname", NICKNAME_REQUIRED));
@@ -96,22 +96,29 @@ public final class SignUpPolicy {
         }
     }
 
-    private static void checkPassword(String password, List<Violation> violations) {
+    /** 비밀번호 재설정·변경도 가입과 같은 비밀번호 규칙을 쓴다. field 는 안내를 붙일 요청 필드 이름이다. */
+    public static List<Violation> checkPassword(String field, String password) {
+        List<Violation> violations = new ArrayList<>();
+        checkPassword(field, password, violations);
+        return List.copyOf(violations);
+    }
+
+    private static void checkPassword(String field, String password, List<Violation> violations) {
         if (password == null || password.isEmpty()) {
-            violations.add(new Violation("password", PASSWORD_REQUIRED));
+            violations.add(new Violation(field, PASSWORD_REQUIRED));
             return;
         }
         if (password.length() < PASSWORD_MIN_LENGTH) {
-            violations.add(new Violation("password", PASSWORD_TOO_SHORT));
+            violations.add(new Violation(field, PASSWORD_TOO_SHORT));
         }
         if (password.getBytes(StandardCharsets.UTF_8).length > PASSWORD_MAX_BYTES) {
-            violations.add(new Violation("password", PASSWORD_TOO_LONG));
+            violations.add(new Violation(field, PASSWORD_TOO_LONG));
         }
         if (password.chars().anyMatch(Character::isWhitespace)) {
-            violations.add(new Violation("password", PASSWORD_WHITESPACE));
+            violations.add(new Violation(field, PASSWORD_WHITESPACE));
         }
         if (characterTypes(password) < PASSWORD_MIN_CHARACTER_TYPES) {
-            violations.add(new Violation("password", PASSWORD_COMBINATION));
+            violations.add(new Violation(field, PASSWORD_COMBINATION));
         }
     }
 

@@ -51,11 +51,18 @@ public class SmtpMailSenderAdapter implements MailSenderPort {
         return switch (purpose) {
             case SIGN_UP -> "회원가입 인증 코드";
             case LOGIN -> "로그인 인증 코드";
+            case FIND_ID -> "아이디 찾기 인증 코드";
+            case RESET_PASSWORD -> "비밀번호 재설정 인증 코드";
         };
     }
 
     private static String body(OtpPurpose purpose, String rawCode) {
-        String action = purpose == OtpPurpose.SIGN_UP ? "회원가입" : "로그인";
+        String action = switch (purpose) {
+            case SIGN_UP -> "회원가입";
+            case LOGIN -> "로그인";
+            case FIND_ID -> "아이디 찾기";
+            case RESET_PASSWORD -> "비밀번호 재설정";
+        };
         return action + " 인증 코드: " + rawCode;
     }
 }

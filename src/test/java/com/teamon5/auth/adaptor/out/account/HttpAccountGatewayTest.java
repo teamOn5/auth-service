@@ -32,4 +32,17 @@ class HttpAccountGatewayTest {
         assertThat(snapshot).contains(new AccountSnapshot("abc", "ACTIVE"));
         server.verify();
     }
+
+    @Test
+    void 탈퇴는_계정_서비스의_탈퇴_API를_부른다() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("http://account.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("http://account.test/internal/accounts/abc/withdraw"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess());
+
+        new HttpAccountGateway(builder.build(), true).withdraw("abc");
+
+        server.verify();
+    }
 }

@@ -9,6 +9,9 @@ public interface AccountRegistrationPort {
 
     void disable(String accountUuid);
 
+    /** 사용 중(ACTIVE)인 계정이 이 이메일을 쓰는지. 대소문자는 구분하지 않는다. */
+    boolean emailRegistered(String email);
+
     record BuyerRegistration(String loginId, String rawPassword, String email, AccountRole role) {
 
         public BuyerRegistration {
